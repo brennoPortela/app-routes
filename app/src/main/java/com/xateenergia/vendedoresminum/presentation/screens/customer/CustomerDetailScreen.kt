@@ -1,35 +1,19 @@
 package com.xateenergia.vendedoresminum.presentation.screens.customer
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,24 +21,34 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.EmptyState
 import com.xateenergia.vendedoresminum.presentation.components.LoadingState
-import com.xateenergia.vendedoresminum.presentation.components.MinumLine
-import com.xateenergia.vendedoresminum.presentation.theme.MinumColorTokens
-import com.xateenergia.vendedoresminum.presentation.theme.MinumRadii
+import com.xateenergia.vendedoresminum.presentation.components.MinumButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumCard
+import com.xateenergia.vendedoresminum.presentation.components.MinumCardHeader
+import com.xateenergia.vendedoresminum.presentation.components.MinumChip
+import com.xateenergia.vendedoresminum.presentation.components.MinumDivider
+import com.xateenergia.vendedoresminum.presentation.components.MinumEyebrow
+import com.xateenergia.vendedoresminum.presentation.components.MinumPill
+import com.xateenergia.vendedoresminum.presentation.components.MinumRowDivider
+import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSizes
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTone
 import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
 import java.util.Locale
 
+/**
+ * Detalhe do cliente. Visual de referencia: detalhe de parada no Historico do
+ * backoffice (identificacao, endereco e blocos de dados em cards).
+ */
 @Composable
 fun CustomerDetailScreen(
     customerId: Long,
@@ -81,8 +75,8 @@ fun CustomerDetailScreen(
             )
 
             state.customer == null -> EmptyState(
-                title = "Cliente indisponivel",
-                message = state.error ?: "Nao foi possivel carregar este cadastro.",
+                title = "Cliente indisponível",
+                message = state.error ?: "Não foi possível carregar este cadastro.",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -110,14 +104,13 @@ private fun CustomerDetailsContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = MinumSpacing.Lg, vertical = MinumSpacing.Xl),
+            .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Xl),
         verticalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
     ) {
         CustomerIdentityHeader(customer = customer, onCall = onCall)
 
         CustomerDetailSection(
-            icon = Icons.Default.Info,
-            title = "Visao geral",
+            title = "Visão geral",
             subtitle = "Dados que identificam este cadastro."
         ) {
             CustomerDataRows(
@@ -127,15 +120,14 @@ private fun CustomerDetailsContent(
                     CustomerDataItem("CNPJ/CPF", customer.cnpjCpf),
                     CustomerDataItem("ID externo", customer.externalId),
                     CustomerDataItem("Status do cadastro", if (customer.active) "Ativo" else "Inativo"),
-                    CustomerDataItem("Pais", customer.country)
+                    CustomerDataItem("País", customer.country)
                 )
             )
         }
 
         CustomerDetailSection(
-            icon = Icons.Default.Place,
-            title = "Contato e localizacao",
-            subtitle = "Use estas informacoes para chegar e falar com o cliente."
+            title = "Contato e localização",
+            subtitle = "Use estas informações para chegar e falar com o cliente."
         ) {
             CustomerDataRows(
                 items = listOf(
@@ -151,17 +143,16 @@ private fun CustomerDetailsContent(
         }
 
         CustomerDetailSection(
-            icon = Icons.Default.Business,
             title = "Contexto comercial",
-            subtitle = "Informacoes para preparar a abordagem."
+            subtitle = "Informações para preparar a abordagem."
         ) {
             CustomerDataRows(
                 items = listOf(
                     CustomerDataItem("Segmento", customer.segment),
                     CustomerDataItem("Status comercial", customer.status),
-                    CustomerDataItem("Estagio do funil", customer.pipelineStage),
+                    CustomerDataItem("Estágio do funil", customer.pipelineStage),
                     CustomerDataItem("Receita esperada", customer.expectedRevenue),
-                    CustomerDataItem("Responsavel", customer.responsavel),
+                    CustomerDataItem("Responsável", customer.responsavel),
                     CustomerDataItem("Vendedor", customer.responsableSalesperson),
                     CustomerDataItem("Distribuidor", customer.distributor),
                     CustomerDataItem("Origem", customer.origem),
@@ -171,14 +162,13 @@ private fun CustomerDetailsContent(
         }
 
         CustomerDetailSection(
-            icon = Icons.Default.Person,
-            title = "Observacoes",
-            subtitle = "Historico e anotacoes recebidos da base."
+            title = "Observações",
+            subtitle = "Histórico e anotações recebidos da base."
         ) {
             CustomerDataRows(
                 items = listOf(
                     CustomerDataItem("Notas", customer.notes),
-                    CustomerDataItem("Ultima atualizacao", customer.ultimaAtualizacao)
+                    CustomerDataItem("Última atualização", customer.ultimaAtualizacao)
                 )
             )
         }
@@ -194,183 +184,80 @@ private fun CustomerIdentityHeader(
         ?.takeIf { it.isNotBlank() && it != customer.name }
         ?: customer.cnpjCpf?.takeIf { it.isNotBlank() }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Elevated),
-        border = BorderStroke(1.dp, MinumColorTokens.Border.Default),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(MinumSpacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
-        ) {
-            Text(
-                text = "CLIENTE",
-                style = MaterialTheme.typography.labelMedium,
-                color = MinumColorTokens.Brand.Primary,
-                fontWeight = FontWeight.SemiBold
-            )
+    MinumCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)) {
+            MinumEyebrow("Cliente")
             Text(
                 text = customer.name.ifBlank { "Cliente sem nome" },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MinumTextStyles.PageTitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             companyName?.let {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Business,
-                        contentDescription = null,
-                        tint = MinumColorTokens.Text.Muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MinumColorTokens.Text.Secondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
-                CustomerStatusPill(
-                    label = if (customer.active) "Cadastro ativo" else "Cadastro inativo",
-                    highlighted = customer.active
-                )
-                customer.segment?.takeIf { it.isNotBlank() }?.let { segment ->
-                    CustomerStatusPill(label = segment, highlighted = false)
-                }
-            }
-
-            customer.fullAddress.takeIf { it.isNotBlank() }?.let { address ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = MinumColorTokens.Brand.Primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = address,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MinumColorTokens.Text.Secondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-            MinumLine()
-
-            Button(
-                onClick = onCall,
-                enabled = !customer.phone.isNullOrBlank(),
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MinumColorTokens.Brand.Primary,
-                    contentColor = MinumColorTokens.Text.Inverse
-                )
-            ) {
-                Icon(Icons.Default.Call, contentDescription = null)
-                Spacer(Modifier.width(MinumSpacing.Sm))
-                Text(if (customer.phone.isNullOrBlank()) "Telefone indisponivel" else "Ligar para cliente")
+                Text(text = it, style = MinumTextStyles.Help, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
 
-@Composable
-private fun CustomerStatusPill(
-    label: String,
-    highlighted: Boolean
-) {
-    val background = if (highlighted) {
-        MinumColorTokens.Surface.Subtle
-    } else {
-        MinumColorTokens.Surface.Default
-    }
-    val textColor = if (highlighted) {
-        MinumColorTokens.Brand.PrimaryDark
-    } else {
-        MinumColorTokens.Text.Secondary
-    }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MinumPill(
+                text = if (customer.active) "Cadastro ativo" else "Cadastro inativo",
+                tone = if (customer.active) MinumTone.Good else MinumTone.Neutral,
+                small = true
+            )
+            customer.segment?.takeIf { it.isNotBlank() }?.let { segment ->
+                MinumChip(text = segment, modifier = Modifier.weight(1f, fill = false))
+            }
+        }
 
-    Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = textColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clip(RoundedCornerShape(MinumRadii.Medium))
-            .background(background)
-            .padding(horizontal = MinumSpacing.Sm, vertical = MinumSpacing.Xs)
-    )
+        customer.fullAddress.takeIf { it.isNotBlank() }?.let { address ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = "Endereço",
+                    tint = MinumColors.SecondaryContent,
+                    modifier = Modifier.size(MinumSizes.IconSmall + MinumSpacing.Xxs)
+                )
+                Text(
+                    text = address,
+                    style = MinumTextStyles.Callout,
+                    color = MinumColors.Text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        MinumDivider()
+
+        MinumButton(
+            text = if (customer.phone.isNullOrBlank()) "Telefone indisponível" else "Ligar para cliente",
+            onClick = onCall,
+            enabled = !customer.phone.isNullOrBlank(),
+            icon = Icons.Default.Call,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 @Composable
 private fun CustomerDetailSection(
-    icon: ImageVector,
     title: String,
     subtitle: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
+    MinumCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Elevated),
-        border = BorderStroke(1.dp, MinumColorTokens.Border.Default),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
     ) {
-        Column(
-            modifier = Modifier.padding(MinumSpacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(MinumRadii.Medium))
-                        .background(MinumColorTokens.Surface.Subtle),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MinumColorTokens.Brand.Primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MinumColorTokens.Text.Secondary
-                    )
-                }
-            }
-            HorizontalDivider(color = MinumColorTokens.Border.Default)
-            content()
-        }
+        MinumCardHeader(title = title, help = subtitle)
+        MinumDivider()
+        content()
     }
 }
 
@@ -384,26 +271,26 @@ private fun CustomerDataRows(items: List<CustomerDataItem>) {
     items.forEachIndexed { index, item ->
         CustomerDataRow(item)
         if (index < items.lastIndex) {
-            HorizontalDivider(color = MinumColorTokens.Border.Default)
+            MinumRowDivider()
         }
     }
 }
 
 @Composable
 private fun CustomerDataRow(item: CustomerDataItem) {
+    val value = item.value?.takeIf { it.isNotBlank() }
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = MinumSpacing.Xs)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
     ) {
+        Text(text = item.label, style = MinumTextStyles.MetricLabel)
         Text(
-            text = item.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MinumColorTokens.Text.Muted
-        )
-        Text(
-            text = item.value?.takeIf { it.isNotBlank() } ?: "Nao informado",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MinumColorTokens.Text.Primary
+            text = value ?: "Não informado",
+            style = MinumTextStyles.Callout,
+            color = if (value != null) MinumColors.Text else MinumColors.TextSecondary
         )
     }
 }
