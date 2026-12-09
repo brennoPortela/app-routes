@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="launcher_background">#00463A</color>
-    <color name="splash_background">#FFFFFF</color>
+    <!-- Espelho de MinumColors (presentation/theme/MinumTokens.kt) para recursos XML. -->
+    <color name="minum_page">#F2F4FA</color>
+    <color name="minum_surface">#FFFFFF</color>
+    <color name="minum_dark">#00463A</color>
+    <color name="minum_sidebar">#083B31</color>
+    <color name="launcher_background">@color/minum_dark</color>
+    <color name="splash_background">@color/minum_surface</color>
 </resources>
-
