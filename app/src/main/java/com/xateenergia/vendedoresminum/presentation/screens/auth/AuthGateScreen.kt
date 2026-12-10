@@ -31,7 +31,7 @@ fun AuthGateScreen() {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MinumLogo(
-            variant = MinumLogoVariant.OnDark,
+            variant = MinumLogoVariant.Brand,
             modifier = Modifier
                 .fillMaxWidth(0.5f)
                 .height(MinumSizes.LogoMedium)

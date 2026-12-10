@@ -102,7 +102,7 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 MinumLogo(
-                    variant = MinumLogoVariant.OnDark,
+                    variant = MinumLogoVariant.Brand,
                     modifier = Modifier
                         .fillMaxWidth(LOGO_WIDTH_FRACTION)
                         .height(MinumSizes.LogoMedium)

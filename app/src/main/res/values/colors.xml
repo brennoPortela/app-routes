@@ -5,6 +5,7 @@
     <color name="minum_surface">#FFFFFF</color>
     <color name="minum_dark">#00463A</color>
     <color name="minum_sidebar">#083B31</color>
-    <color name="launcher_background">@color/minum_dark</color>
+    <!-- Icone: logo completa nas cores do manual sobre branco. -->
+    <color name="launcher_background">@color/minum_surface</color>
     <color name="splash_background">@color/minum_surface</color>
 </resources>

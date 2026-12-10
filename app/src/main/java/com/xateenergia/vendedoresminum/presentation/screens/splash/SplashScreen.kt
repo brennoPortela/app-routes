@@ -22,7 +22,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         onFinished()
     }
 
-    // Fundo escuro da barra lateral do backoffice (--mn-sidebar) com o logo em branco.
+    // Fundo escuro da barra lateral do backoffice (--mn-sidebar) com o logo nas cores do manual.
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -30,7 +30,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         MinumLogo(
-            variant = MinumLogoVariant.OnDark,
+            variant = MinumLogoVariant.Brand,
             modifier = Modifier
                 .fillMaxWidth(0.6f)
                 .height(MinumSizes.LogoLarge)

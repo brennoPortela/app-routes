@@ -9,18 +9,18 @@ import androidx.compose.ui.res.painterResource
 import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
 
-/** Logotipo Minum. Use [MinumLogoVariant.OnDark] sobre o verde escuro da barra lateral. */
+/** Logotipo Minum. Por padrao nas cores do manual ([MinumLogoVariant.Brand]). */
 @Composable
 fun MinumLogo(
     modifier: Modifier = Modifier,
-    variant: MinumLogoVariant = MinumLogoVariant.OnLight
+    variant: MinumLogoVariant = MinumLogoVariant.Brand
 ) {
     Image(
         painter = painterResource(id = R.drawable.minum_logo),
         contentDescription = "Minum",
         contentScale = ContentScale.Fit,
         colorFilter = when (variant) {
-            MinumLogoVariant.OnLight -> null
+            MinumLogoVariant.Brand -> null
             MinumLogoVariant.OnDark -> ColorFilter.tint(MinumColors.OnPrimary)
             MinumLogoVariant.Energy -> ColorFilter.tint(MinumColors.Accent)
         },
@@ -28,4 +28,9 @@ fun MinumLogo(
     )
 }
 
-enum class MinumLogoVariant { OnLight, OnDark, Energy }
+/**
+ * [Brand]: cores oficiais do manual (verde-agua #00D2AE com a haste do "i" em
+ * #009279), usada sobre o fundo escuro do login, da abertura e da verificacao.
+ * [OnDark]: logo toda branca. [Energy]: logo toda verde-agua.
+ */
+enum class MinumLogoVariant { Brand, OnDark, Energy }
