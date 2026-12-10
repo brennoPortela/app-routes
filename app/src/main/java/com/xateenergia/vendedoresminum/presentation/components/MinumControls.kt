@@ -202,7 +202,10 @@ fun MinumProgressBar(
             .clip(RoundedCornerShape(MinumRadii.Control)),
         color = MinumColors.Primary,
         trackColor = MinumColors.ProgressTrack,
-        strokeCap = StrokeCap.Round
+        strokeCap = StrokeCap.Round,
+        // Barra continua como no CSS: sem o vao e o ponto final do Material 3.
+        gapSize = MinumSpacing.None,
+        drawStopIndicator = {}
     )
 }
 
