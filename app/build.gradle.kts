@@ -7,6 +7,7 @@ plugins {
     id("com.google.gms.google-services")
     id("dagger.hilt.android.plugin")
     id("com.google.dagger.hilt.android")
+    id("app.cash.paparazzi")
 }
 
 val localProperties = Properties().apply {
@@ -76,6 +77,11 @@ android {
 
 kapt {
     correctErrorTypes = true
+}
+
+// O Paparazzi renderiza as telas com o layoutlib dentro do JVM de testes.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1g"
 }
 
 dependencies {
