@@ -78,6 +78,28 @@ fun MyDayScreen(
             delay(60_000L)
         }
     }
+    MyDayContent(
+        state = state,
+        nowMillis = nowMillis,
+        onBack = onBack,
+        onOpenSharedRoute = onOpenSharedRoute,
+        onOpenCustomer = onOpenCustomer,
+        onOpenCustomers = onOpenCustomers,
+        onOpenHistory = onOpenHistory
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun MyDayContent(
+    state: MyDayUiState,
+    nowMillis: Long,
+    onBack: () -> Unit,
+    onOpenSharedRoute: (String) -> Unit,
+    onOpenCustomer: (Long) -> Unit,
+    onOpenCustomers: () -> Unit,
+    onOpenHistory: () -> Unit
+) {
 
     AppScaffold(title = "Meu dia", onBack = onBack) { padding ->
         when {

@@ -58,13 +58,35 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SettingsContent(
+        state = state,
+        onBack = onBack,
+        onMessageShown = viewModel::clearMessage,
+        onDefaultRadiusChange = viewModel::setDefaultRadius,
+        onMapModeChange = viewModel::setMapMode,
+        onOnlyActiveByDefaultChange = viewModel::setOnlyActiveByDefault,
+        onClearAllData = viewModel::clearAllData
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    onBack: () -> Unit,
+    onMessageShown: () -> Unit,
+    onDefaultRadiusChange: (Double) -> Unit,
+    onMapModeChange: (String) -> Unit,
+    onOnlyActiveByDefaultChange: (Boolean) -> Unit,
+    onClearAllData: () -> Unit
+) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showConfirmClear by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
             snackbarHostState.showSnackbar(message)
-            viewModel.clearMessage()
+            onMessageShown()
         }
     }
 
@@ -98,7 +120,7 @@ fun SettingsScreen(
                 MinumSegmented(
                     options = RadiusOptionsKm,
                     selected = state.defaultRadiusKm,
-                    onSelect = viewModel::setDefaultRadius,
+                    onSelect = onDefaultRadiusChange,
                     label = { "${it.toInt()} km" },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -115,7 +137,7 @@ fun SettingsScreen(
                 MinumSegmented(
                     options = MapModeOptions,
                     selected = state.mapMode,
-                    onSelect = viewModel::setMapMode,
+                    onSelect = onMapModeChange,
                     label = { mode -> if (mode == MAP_MODE_SATELLITE) "Satélite" else "Padrão" },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -124,7 +146,7 @@ fun SettingsScreen(
                     title = "Priorizar clientes ativos",
                     help = "Oculta cadastros inativos ao iniciar uma busca.",
                     checked = state.onlyActiveByDefault,
-                    onCheckedChange = viewModel::setOnlyActiveByDefault
+                    onCheckedChange = onOnlyActiveByDefaultChange
                 )
             }
 
@@ -180,7 +202,7 @@ fun SettingsScreen(
                     variant = MinumButtonVariant.Danger,
                     onClick = {
                         showConfirmClear = false
-                        viewModel.clearAllData()
+                        onClearAllData()
                     }
                 )
             },

@@ -62,6 +62,20 @@ fun CustomerDetailScreen(
         viewModel.load(customerId)
     }
 
+    CustomerDetailContent(
+        state = state,
+        onBack = onBack,
+        onCall = { phone -> ExternalIntents.dial(context, phone) }
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun CustomerDetailContent(
+    state: CustomerDetailUiState,
+    onBack: () -> Unit,
+    onCall: (String?) -> Unit
+) {
     AppScaffold(
         title = "Detalhes do cliente",
         onBack = onBack
@@ -86,7 +100,7 @@ fun CustomerDetailScreen(
                 val customer = state.customer!!
                 CustomerDetailsContent(
                     customer = customer,
-                    onCall = { ExternalIntents.dial(context, customer.phone) },
+                    onCall = { onCall(customer.phone) },
                     modifier = Modifier.padding(padding)
                 )
             }

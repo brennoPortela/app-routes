@@ -57,6 +57,16 @@ fun SharedRoutesScreen(
     viewModel: SharedRoutesViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SharedRoutesContent(state = state, onBack = onBack, onStartRoute = onStartRoute)
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun SharedRoutesContent(
+    state: SharedRoutesUiState,
+    onBack: () -> Unit,
+    onStartRoute: (String) -> Unit
+) {
 
     AppScaffold(title = "Rotas compartilhadas", onBack = onBack) { padding ->
         val error = state.error

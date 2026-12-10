@@ -38,6 +38,22 @@ fun CustomerListScreen(
     viewModel: CustomerListViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    CustomerListContent(
+        state = state,
+        onBack = onBack,
+        onCustomerClick = onCustomerClick,
+        onQueryChange = viewModel::setQuery
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun CustomerListContent(
+    state: CustomerListUiState,
+    onBack: () -> Unit,
+    onCustomerClick: (Long) -> Unit,
+    onQueryChange: (String) -> Unit
+) {
 
     AppScaffold(title = "Clientes", onBack = onBack) { padding ->
         Column(
@@ -63,7 +79,7 @@ fun CustomerListScreen(
                 )
                 OutlinedTextField(
                     value = state.query,
-                    onValueChange = viewModel::setQuery,
+                    onValueChange = onQueryChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },

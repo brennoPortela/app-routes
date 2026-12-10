@@ -76,8 +76,23 @@ fun HistoryScreen(
     viewModel: HistoryViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    HistoryContent(
+        state = state,
+        onBack = onBack,
+        onUpdateRouteStatus = viewModel::updateRouteStatus
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun HistoryContent(
+    state: HistoryUiState,
+    onBack: () -> Unit,
+    onUpdateRouteStatus: (routeId: String, isCompleted: Boolean, reason: String?) -> Unit,
+    initialOpenRouteId: String? = null
+) {
     var selectedRouteForStatus by remember { mutableStateOf<FirebaseRouteSummary?>(null) }
-    var openRouteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openRouteId by rememberSaveable { mutableStateOf(initialOpenRouteId) }
     var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     val routeStatuses = remember(state.routes) {
@@ -188,7 +203,7 @@ fun HistoryScreen(
                 route = route,
                 onDismiss = { selectedRouteForStatus = null },
                 onSaveStatus = { isCompleted, reason ->
-                    viewModel.updateRouteStatus(route.id, isCompleted, reason)
+                    onUpdateRouteStatus(route.id, isCompleted, reason)
                     selectedRouteForStatus = null
                 }
             )

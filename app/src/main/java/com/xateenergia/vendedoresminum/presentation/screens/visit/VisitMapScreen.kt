@@ -542,7 +542,7 @@ private fun PendingStopsSheet(
 }
 
 @Composable
-private fun RouteBottomSheetContent(
+internal fun RouteBottomSheetContent(
     state: VisitUiState,
     onLatitudeChange: (String) -> Unit,
     onLongitudeChange: (String) -> Unit,

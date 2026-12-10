@@ -56,7 +56,28 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    HomeContent(
+        state = state,
+        onMyDayClick = onMyDayClick,
+        onNewVisitClick = onNewVisitClick,
+        onCustomersClick = onCustomersClick,
+        onSettingsClick = onSettingsClick,
+        onHistoryClick = onHistoryClick,
+        onLogoutClick = onLogoutClick
+    )
+}
 
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun HomeContent(
+    state: HomeUiState,
+    onMyDayClick: () -> Unit,
+    onNewVisitClick: () -> Unit,
+    onCustomersClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onHistoryClick: () -> Unit,
+    onLogoutClick: () -> Unit
+) {
     AppScaffold(
         title = "Início",
         actions = {

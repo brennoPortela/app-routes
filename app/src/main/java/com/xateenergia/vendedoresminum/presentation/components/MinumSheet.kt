@@ -1,10 +1,13 @@
 package com.xateenergia.vendedoresminum.presentation.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,14 +24,23 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
 import com.xateenergia.vendedoresminum.presentation.theme.MinumRadii
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+
+/**
+ * Quando verdadeiro, [MinumBottomSheet] desenha a folha dentro da propria tela,
+ * sem abrir a janela do ModalBottomSheet. Usado apenas pelas capturas de tela
+ * dos testes (o Paparazzi nao captura janelas separadas); o app nunca o liga.
+ */
+val LocalMinumInlineSheets = staticCompositionLocalOf { false }
 
 /**
  * Adaptacao do `.mn-drawer` do backoffice para o celular: folha inferior com
@@ -46,6 +58,26 @@ fun MinumBottomSheet(
     headerTrailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    if (LocalMinumInlineSheets.current) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MinumColors.Scrim),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = MinumRadii.Sheet, topEnd = MinumRadii.Sheet))
+                    .background(MinumColors.Surface),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BottomSheetDefaults.DragHandle(color = MinumColors.InputBorder)
+                MinumSheetBody(title, eyebrow, subtitle, onDismiss, headerTrailing, content)
+            }
+        }
+        return
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -57,25 +89,37 @@ fun MinumBottomSheet(
         scrimColor = MinumColors.Scrim,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MinumColors.InputBorder) }
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            MinumSheetHeader(
-                title = title,
-                eyebrow = eyebrow,
-                subtitle = subtitle,
-                onClose = onDismiss,
-                trailing = headerTrailing
-            )
-            MinumDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Lg)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg + MinumSpacing.Xs),
-                content = content
-            )
-        }
+        MinumSheetBody(title, eyebrow, subtitle, onDismiss, headerTrailing, content)
+    }
+}
+
+@Composable
+private fun MinumSheetBody(
+    title: String,
+    eyebrow: String?,
+    subtitle: String?,
+    onDismiss: () -> Unit,
+    headerTrailing: (@Composable RowScope.() -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        MinumSheetHeader(
+            title = title,
+            eyebrow = eyebrow,
+            subtitle = subtitle,
+            onClose = onDismiss,
+            trailing = headerTrailing
+        )
+        MinumDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Lg)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg + MinumSpacing.Xs),
+            content = content
+        )
     }
 }
 
