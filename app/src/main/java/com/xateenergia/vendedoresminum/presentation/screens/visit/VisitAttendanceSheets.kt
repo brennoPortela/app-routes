@@ -1,6 +1,5 @@
 package com.xateenergia.vendedoresminum.presentation.screens.visit
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -500,9 +499,8 @@ private fun AttendancePanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MinumRadii.Metric),
-        color = MinumColors.Panel,
-        contentColor = MinumColors.Text,
-        border = BorderStroke(MinumSizes.Border, MinumColors.CardBorder)
+        color = MinumColors.TileBackground,
+        contentColor = MinumColors.Text
     ) {
         Column(
             modifier = Modifier.padding(MinumSpacing.Md),

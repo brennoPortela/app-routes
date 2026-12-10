@@ -117,7 +117,8 @@ fun MinumButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .heightIn(min = minHeight),
-        shape = RoundedCornerShape(MinumRadii.Control),
+        // Pilula: ajuste do app (o .mn-btn do backoffice usa 9 px).
+        shape = RoundedCornerShape(MinumRadii.Pill),
         colors = ButtonDefaults.buttonColors(
             containerColor = palette.container,
             contentColor = palette.content,

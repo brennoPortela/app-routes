@@ -476,7 +476,7 @@ private fun PendingStopsSheet(
         subtitle = "Escolha a parada para a qual deseja navegar. Nenhum atendimento será apagado.",
         onDismiss = onDismiss,
         headerTrailing = {
-            MinumPill(text = MinumFormat.integer(pendingStops.size), tone = MinumTone.Mint, small = true)
+            MinumPill(text = MinumFormat.integer(pendingStops.size), tone = MinumTone.Mint, small = true, dot = false)
         }
     ) {
         if (pendingStops.isEmpty()) {
@@ -627,7 +627,8 @@ internal fun RouteBottomSheetContent(
                     MinumPill(
                         text = "${MinumFormat.integer(state.selectedCustomerIds.size)} de ${MinumFormat.integer(state.nearbyCustomers.size)}",
                         tone = MinumTone.Neutral,
-                        small = true
+                        small = true,
+                        dot = false
                     )
                 }
             )
@@ -728,8 +729,7 @@ private fun ProspectPanel(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(MinumRadii.Control),
-            color = MinumColors.Panel,
-            border = BorderStroke(MinumSizes.Border, MinumColors.CardBorder)
+            color = MinumColors.TileBackground
         ) {
             Row(
                 modifier = Modifier.padding(MinumSpacing.Md),
@@ -1783,8 +1783,7 @@ private fun NavigationGuidanceOverlay(
             shape = RoundedCornerShape(MinumRadii.Card),
             color = MinumColors.Surface,
             contentColor = MinumColors.Text,
-            shadowElevation = MinumSizes.SheetShadow,
-            border = BorderStroke(MinumSizes.Border, MinumColors.CardBorder)
+            shadowElevation = MinumSizes.SheetShadow
         ) {
             Column(
                 modifier = Modifier.padding(MinumSpacing.Lg),

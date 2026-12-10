@@ -88,7 +88,7 @@ fun NearbyCustomerCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    MinumPill(text = Formatters.distance(item.distanceMeters), tone = MinumTone.Neutral, small = true)
+                    MinumPill(text = Formatters.distance(item.distanceMeters), tone = MinumTone.Neutral, small = true, dot = false)
                 }
                 if (item.customer.fullAddress.isNotBlank()) {
                     Text(
@@ -169,7 +169,7 @@ fun CustomerListCard(
                         horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        stage?.let { MinumPill(text = it, tone = MinumTone.Info, small = true, modifier = Modifier.weight(1f, fill = false)) }
+                        stage?.let { MinumPill(text = it, tone = MinumTone.Info, small = true, dot = false, modifier = Modifier.weight(1f, fill = false)) }
                         segment?.let { MinumChip(text = it, modifier = Modifier.weight(1f, fill = false)) }
                     }
                 }

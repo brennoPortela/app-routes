@@ -1,7 +1,6 @@
 package com.xateenergia.vendedoresminum.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -133,8 +132,7 @@ fun MinumStopDetail(
             .fillMaxWidth()
             .padding(start = MinumSizes.StopBadge + MinumSpacing.Md, bottom = MinumSpacing.Sm)
             .clip(shape)
-            .background(MinumColors.Panel)
-            .border(MinumSizes.Border, MinumColors.CardBorder, shape)
+            .background(MinumColors.TileBackground)
             .padding(horizontal = MinumSpacing.Md, vertical = MinumSpacing.Sm + MinumSpacing.Xxs),
         verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
         content = content
@@ -162,8 +160,7 @@ fun MinumOrderRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(highlight ?: MinumColors.Surface)
-            .border(MinumSizes.Border, MinumColors.CardBorder, shape)
+            .background(highlight ?: MinumColors.TileBackground)
             .padding(start = MinumSpacing.Sm + MinumSpacing.Xxs, end = MinumSpacing.Xs, top = MinumSpacing.Xs, bottom = MinumSpacing.Xs),
         horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm + MinumSpacing.Xxs),
         verticalAlignment = Alignment.CenterVertically

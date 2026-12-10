@@ -61,10 +61,8 @@ fun MinumCard(
         containerColor = if (selected) MinumColors.HoverTint else MinumColors.Surface,
         contentColor = MinumColors.Text
     )
-    val border = BorderStroke(
-        MinumSizes.Border,
-        if (selected) MinumColors.Primary else MinumColors.CardBorder
-    )
+    // Sem borda: a sombra separa o card do fundo. A borda verde so marca a selecao.
+    val border = if (selected) BorderStroke(MinumSizes.Border, MinumColors.Primary) else null
     val elevation = CardDefaults.cardElevation(defaultElevation = MinumSizes.NoElevation)
     val shadowModifier = modifier.shadow(
         elevation = MinumSizes.CardElevation,
@@ -231,11 +229,17 @@ fun MinumKpiCard(
     caption: String? = null,
     progress: Float? = null
 ) {
+    val shape = RoundedCornerShape(MinumRadii.Card)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(MinumRadii.Card))
+            .shadow(
+                elevation = MinumSizes.CardElevation,
+                shape = shape,
+                ambientColor = MinumColors.CardShadow,
+                spotColor = MinumColors.CardShadow
+            )
+            .clip(shape)
             .background(MinumColors.Surface)
-            .border(MinumSizes.Border, MinumColors.CardBorder, RoundedCornerShape(MinumRadii.Card))
             .padding(horizontal = MinumSpacing.Lg, vertical = MinumSpacing.Md + MinumSpacing.Xs)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)
@@ -272,8 +276,7 @@ fun MinumMetric(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(MinumRadii.Metric))
-            .background(MinumColors.Panel)
-            .border(MinumSizes.Border, MinumColors.CardBorder, RoundedCornerShape(MinumRadii.Metric))
+            .background(MinumColors.TileBackground)
             .padding(horizontal = MinumSpacing.Md, vertical = MinumSpacing.Sm + MinumSpacing.Xxs)
             .semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)

@@ -1,8 +1,8 @@
 package com.xateenergia.vendedoresminum.presentation.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +29,8 @@ import com.xateenergia.vendedoresminum.presentation.vocabulary.StatusLabel
 
 /**
  * `.mn-pill`: rotulo de status em capsula. O texto sempre acompanha a cor,
- * para que o status nao dependa so dela.
+ * para que o status nao dependa so dela. [dot] desenha o ponto colorido antes
+ * do texto (ajuste do app); contadores como "X/24" passam `dot = false`.
  */
 @Composable
 fun MinumPill(
@@ -38,7 +39,8 @@ fun MinumPill(
     modifier: Modifier = Modifier,
     small: Boolean = false,
     icon: ImageVector? = null,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    dot: Boolean = true
 ) {
     val colors = tone.colors
     Row(
@@ -59,8 +61,15 @@ fun MinumPill(
         horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        icon?.let {
-            Icon(imageVector = it, contentDescription = null, tint = colors.content, modifier = Modifier.size(MinumSizes.IconSmall - MinumSpacing.Xxs))
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = colors.content, modifier = Modifier.size(MinumSizes.IconSmall - MinumSpacing.Xxs))
+        } else if (dot) {
+            Box(
+                modifier = Modifier
+                    .size(MinumSizes.PillDot)
+                    .clip(CircleShape)
+                    .background(colors.dot)
+            )
         }
         Text(
             text = text,
@@ -100,6 +109,7 @@ fun MinumStopLimitPill(
         tone = if (over) MinumTone.Bad else MinumTone.Info,
         modifier = modifier,
         small = small,
+        dot = false,
         contentDescription = buildString {
             prefix?.let { append(it).append(". ") }
             append("$count de ${RouteVocabulary.MAX_STOPS} paradas")
@@ -132,13 +142,6 @@ fun MinumChip(
         modifier = modifier
             .clip(shape)
             .background(container)
-            .then(
-                if (style == MinumChipStyle.Grey) {
-                    Modifier.border(MinumSizes.Border, MinumColors.CardBorder, shape)
-                } else {
-                    Modifier
-                }
-            )
             .padding(horizontal = MinumSpacing.Sm - MinumSpacing.Xxs / 2, vertical = MinumSpacing.Xxs)
     )
 }

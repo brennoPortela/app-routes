@@ -67,8 +67,12 @@ object MinumColors {
     // Veu de modais (.mn-scrim: rgba(8,59,49,.34))
     val Scrim = Sidebar.copy(alpha = 0.34f)
 
-    // Sombra minima de card (.mn-card: 0 1px 2px rgba(8,59,49,.04))
-    val CardShadow = Sidebar.copy(alpha = 0.08f)
+    // Sombra dos cards. O app usa sombra suave no lugar da borda do .mn-card
+    // (ajuste proprio do celular; o CSS usa 0 1px 2px rgba(8,59,49,.04) + borda).
+    val CardShadow = Sidebar.copy(alpha = 0.14f)
+
+    // Fundo dos blocos internos de card (metricas, detalhe de parada, ordem)
+    val TileBackground = Color(0xFFF3F7F5)
 
     // Marcadores de mapa (.mn-map__pin): inicio, demais paradas, destino
     val MapStart = Success
@@ -90,21 +94,24 @@ object MinumColors {
     val MapPending = Accent
 }
 
-/** Par de cores de fundo e texto usado por pilulas, chips e avisos. */
-data class MinumTonePair(val container: Color, val content: Color)
+/**
+ * Cores de fundo e texto usadas por pilulas, chips e avisos. [dot] e o ponto
+ * colorido antes do texto das pilulas de status (decorativo: o texto ja diz o status).
+ */
+data class MinumTonePair(val container: Color, val content: Color, val dot: Color = content)
 
 /**
- * Tons das pilulas de status (`.mn-pill--*`). Os textos de [Caution] e
- * [Neutral] foram escurecidos levemente em relacao ao CSS (#8a6d00 e #77767b)
- * para atingir contraste AA (4,5:1) em texto de 12 sp; os fundos sao os mesmos.
+ * Tons das pilulas de status (`.mn-pill--*`). No app os fundos sao mais
+ * saturados que no CSS do backoffice, para o status saltar aos olhos no sol;
+ * todos os textos passam de 5,7:1 de contraste sobre o proprio fundo (AA).
  */
 enum class MinumTone(val colors: MinumTonePair) {
-    Good(MinumTonePair(Color(0xFFE6F6EC), Color(0xFF1B7A47))),
-    Caution(MinumTonePair(Color(0xFFFDF3D7), Color(0xFF846800))),
-    Bad(MinumTonePair(Color(0xFFFDECEA), Color(0xFF8A1F1F))),
-    Neutral(MinumTonePair(Color(0xFFF0F0F0), Color(0xFF6B6A6F))),
-    Info(MinumTonePair(Color(0xFFEEF3F9), Color(0xFF3A5C8F))),
-    Mint(MinumTonePair(Color(0xFFEAF5F1), Color(0xFF0D5C47)))
+    Good(MinumTonePair(Color(0xFFD4F3E0), Color(0xFF12683A), Color(0xFF16A34A))),
+    Caution(MinumTonePair(Color(0xFFFCEBB6), Color(0xFF6B5300), Color(0xFFD99A00))),
+    Bad(MinumTonePair(Color(0xFFFCDCD8), Color(0xFF8A1F1F), Color(0xFFD93A2B))),
+    Neutral(MinumTonePair(Color(0xFFE9E9EC), Color(0xFF54535A), Color(0xFF8E8D96))),
+    Info(MinumTonePair(Color(0xFFDCE7F9), Color(0xFF2C4C82), Color(0xFF4F7FEA))),
+    Mint(MinumTonePair(Color(0xFFD3F1E7), Color(0xFF0A5442), Color(0xFF00A88B)))
 }
 
 /** Avisos (`.mn-callout--*`): fundo, borda e texto. */
@@ -140,13 +147,18 @@ object MinumSpacing {
     val CardPadding = Lg
 }
 
+/**
+ * Raios do app. Mais arredondados que o CSS do backoffice (entre parenteses),
+ * para uma cara de aplicativo de celular.
+ */
 object MinumRadii {
-    val Chip = 5.dp       // .mn-chip
-    val Small = 6.dp      // item do controle segmentado, botoes de ordem
-    val Control = 9.dp    // .mn-btn, .mn-input, .mn-callout, .mn-order, filtros
-    val Metric = 10.dp    // .mn-metric, .mn-stop__detail
-    val Card = 12.dp      // .mn-card, .mn-kpicard, .mn-map, modal
-    val Sheet = 16.dp     // folhas inferiores (adaptacao do drawer para celular)
+    val Chip = 8.dp       // .mn-chip (5 px)
+    val Small = 10.dp     // item do controle segmentado, botoes de ordem (6 px)
+    val Control = 14.dp   // .mn-input, .mn-callout, .mn-order, filtros (9 px)
+    val Metric = 14.dp    // .mn-metric, .mn-stop__detail (10 px)
+    val Card = 20.dp      // .mn-card, .mn-kpicard, .mn-map, modal (12 px)
+    val Sheet = 28.dp     // folhas inferiores (adaptacao do drawer; 16 dp antes)
+    val Pill = 100.dp     // botoes em formato de pilula (o CSS usa 9 px)
 }
 
 object MinumSizes {
@@ -158,11 +170,12 @@ object MinumSizes {
     val IconNavigation = 24.dp
     val IconState = 32.dp
     val StopBadge = 28.dp        // .mn-stop__n (26 px no CSS)
+    val PillDot = 6.dp           // ponto colorido antes do texto das pilulas de status
     val EmptyIconBox = 56.dp
     val Border = 1.dp
     val FocusRing = 3.dp         // box-shadow 0 0 0 3px var(--mn-accent)
     val ProgressHeight = 6.dp    // .mn-kpi__track
-    val CardElevation = 1.dp
+    val CardElevation = 4.dp     // sombra suave dos cards (substitui a borda)
     val NoElevation = 0.dp
     val MapPin = 28.dp
     val EmptyMessageMaxWidth = 420.dp  // .mn-emptybox span
