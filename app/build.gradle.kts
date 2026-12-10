@@ -30,6 +30,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resValue("string", "mapbox_access_token", localProperties.getProperty("MAPBOX_ACCESS_TOKEN", ""))
+        // Calculo de rota: google (padrao), mapbox ou simulado. A chave do Google
+        // vem do local.properties ate o backend definir como entrega-la.
+        resValue("string", "routes_provider", localProperties.getProperty("ROUTES_PROVIDER", "google"))
+        resValue("string", "google_maps_api_key", localProperties.getProperty("GOOGLE_MAPS_API_KEY", ""))
     }
 
     buildTypes {

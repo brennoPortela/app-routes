@@ -16,7 +16,6 @@ import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteQuotaReposit
 import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteTelemetryRepository
 import com.xateenergia.vendedoresminum.data.repository.FirebaseSharedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.FirebaseVisitAttendanceRepository
-import com.xateenergia.vendedoresminum.data.repository.MapboxDirectionsRepository
 import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
@@ -30,6 +29,7 @@ import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.domain.usecase.FindNearbyCustomersUseCase
 import com.xateenergia.vendedoresminum.domain.usecase.GeocodeAddressUseCase
+import com.xateenergia.vendedoresminum.domain.repository.DirectionsRepository
 import com.xateenergia.vendedoresminum.domain.usecase.OptimizeVisitOrderUseCase
 import com.xateenergia.vendedoresminum.domain.usecase.SavePlannedRouteUseCase
 import com.xateenergia.vendedoresminum.utils.GeoUtils
@@ -54,7 +54,7 @@ class VisitPlanningViewModel @Inject constructor(
     private val optimizeVisitOrderUseCase: OptimizeVisitOrderUseCase,
     private val savePlannedRouteUseCase: SavePlannedRouteUseCase,
     private val geocodeAddressUseCase: GeocodeAddressUseCase,
-    private val mapboxDirectionsRepository: MapboxDirectionsRepository,
+    private val directionsRepository: DirectionsRepository,
     private val customerRepository: CustomerRepository,
     private val plannedRouteRepository: PlannedRouteRepository,
     private val firebaseSharedRouteRepository: FirebaseSharedRouteRepository,
@@ -604,7 +604,7 @@ class VisitPlanningViewModel @Inject constructor(
             }
             return
         }
-        if (routeCoordinates.size > 25) {
+        if (routeCoordinates.size > directionsRepository.maxCoordinates) {
             _state.update {
                 it.copy(
                     roadRoutePoints = emptyList(),
@@ -614,7 +614,8 @@ class VisitPlanningViewModel @Inject constructor(
                     isNavigationActive = false,
                     navigationWaypoints = emptyList(),
                     isRouteLoading = false,
-                    message = "O Mapbox calcula ate 25 pontos por rota. Selecione no maximo 24 clientes."
+                    message = "O ${directionsRepository.providerName} calcula ate ${directionsRepository.maxCoordinates} pontos por rota. " +
+                        "Selecione no maximo ${directionsRepository.maxCoordinates - 1} clientes."
                 )
             }
             return
@@ -623,7 +624,7 @@ class VisitPlanningViewModel @Inject constructor(
         roadRouteJob = viewModelScope.launch {
             _state.update { it.copy(isRouteLoading = true, message = null) }
             runCatching {
-                mapboxDirectionsRepository.getDrivingRoute(routeCoordinates)
+                directionsRepository.getDrivingRoute(routeCoordinates)
             }.onSuccess { roadRoute ->
                 _state.update {
                     it.copy(

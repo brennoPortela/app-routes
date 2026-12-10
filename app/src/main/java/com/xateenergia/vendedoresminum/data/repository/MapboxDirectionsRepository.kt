@@ -5,6 +5,7 @@ import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.RoadRoute
 import com.xateenergia.vendedoresminum.domain.model.RouteInstruction
+import com.xateenergia.vendedoresminum.domain.repository.DirectionsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -18,8 +19,11 @@ import org.json.JSONObject
 @Singleton
 class MapboxDirectionsRepository @Inject constructor(
     @ApplicationContext private val context: Context
-) {
-    suspend fun getDrivingRoute(points: List<Coordinate>): RoadRoute = withContext(Dispatchers.IO) {
+) : DirectionsRepository {
+    override val providerName: String = "Mapbox"
+    override val maxCoordinates: Int = MAX_COORDINATES
+
+    override suspend fun getDrivingRoute(points: List<Coordinate>): RoadRoute = withContext(Dispatchers.IO) {
         require(points.size >= 2) { "Selecione pelo menos dois pontos para calcular a rota." }
         require(points.size <= MAX_COORDINATES) {
             "O Mapbox Directions aceita ate $MAX_COORDINATES pontos por rota. Reduza a selecao."
