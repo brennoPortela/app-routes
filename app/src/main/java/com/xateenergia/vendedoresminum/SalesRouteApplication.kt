@@ -1,25 +1,11 @@
 package com.xateenergia.vendedoresminum
 
 import android.app.Application
-import com.mapbox.common.MapboxOptions
-import com.mapbox.navigation.base.options.NavigationOptions
-import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
 import dagger.hilt.android.HiltAndroidApp
 
+/**
+ * O mapa e a navegacao do Google leem a chave do manifesto, entao nao ha
+ * SDK de mapa para iniciar aqui.
+ */
 @HiltAndroidApp
-class SalesRouteApplication : Application() {
-    override fun onCreate() {
-        super.onCreate()
-
-        val token = getString(R.string.mapbox_access_token)
-        if (token.isNotBlank()) {
-            MapboxOptions.accessToken = token
-        }
-
-        MapboxNavigationApp.setup(
-            NavigationOptions.Builder(this)
-                .build()
-        )
-    }
-}
-
+class SalesRouteApplication : Application()

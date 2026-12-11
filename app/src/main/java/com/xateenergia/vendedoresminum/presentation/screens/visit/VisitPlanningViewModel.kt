@@ -1527,7 +1527,7 @@ private fun VisitUiState.startNavigationMode(
 
 /**
  * Mantem o SDK de navegacao com apenas um destino operacional por vez. Assim,
- * apos o feedback, o Mapbox recebe uma rota nova a partir do GPS atual e nao
+ * apos o feedback, o Navigation SDK recebe uma rota nova a partir do GPS atual e nao
  * tenta continuar guiando o vendedor para a primeira parada da lista antiga.
  */
 private fun VisitUiState.withNavigationTarget(

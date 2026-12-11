@@ -30,11 +30,15 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resValue("string", "mapbox_access_token", localProperties.getProperty("MAPBOX_ACCESS_TOKEN", ""))
-        // Calculo de rota: google (padrao), mapbox ou simulado. A chave do Google
+        // Calculo de rota: google (padrao) ou simulado. A chave do Google
         // vem do local.properties ate o backend definir como entrega-la.
+        val googleMapsApiKey = localProperties.getProperty("GOOGLE_MAPS_API_KEY", "")
         resValue("string", "routes_provider", localProperties.getProperty("ROUTES_PROVIDER", "google"))
-        resValue("string", "google_maps_api_key", localProperties.getProperty("GOOGLE_MAPS_API_KEY", ""))
+        resValue("string", "google_maps_api_key", googleMapsApiKey)
+        // O mapa e a navegacao (Navigation SDK) leem a chave do manifesto.
+        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
+        // NAV_SIMULATE=true faz o carro andar sozinho pela rota (teste no emulador).
+        resValue("string", "navigation_simulate", localProperties.getProperty("NAV_SIMULATE", "false"))
     }
 
     buildTypes {
@@ -90,6 +94,11 @@ tasks.withType<Test>().configureEach {
     reports.html.required.set(false)
 }
 
+// O Navigation SDK ja traz o Maps SDK; o play-services-maps nao pode entrar junto.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms", module = "play-services-maps")
+}
+
 dependencies {
     implementation(project(":shared"))
 
@@ -126,13 +135,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     // ===== Mapas e localizacao =====
-    implementation("com.mapbox.maps:android-ndk27:11.26.0")
-    implementation("com.mapbox.extension:maps-compose-ndk27:11.26.0")
-    implementation("com.mapbox.navigationcore:android-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:ui-maps-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:tripdata-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:voice-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:ui-components-ndk27:3.26.0")
+    // Navigation SDK do Google: navegacao guiada e o mapa (ja inclui o Maps SDK).
+    implementation("com.google.android.libraries.navigation:navigation:7.9.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
 

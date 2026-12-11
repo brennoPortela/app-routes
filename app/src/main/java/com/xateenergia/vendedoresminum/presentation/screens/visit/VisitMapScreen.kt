@@ -3,11 +3,7 @@
 package com.xateenergia.vendedoresminum.presentation.screens.visit
 
 import android.Manifest
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -62,7 +58,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,7 +67,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -80,57 +76,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.mapbox.api.directions.v5.models.RouteOptions
-import com.mapbox.geojson.Point
-import com.mapbox.maps.CameraOptions
-import com.mapbox.maps.ImageHolder
-import com.mapbox.maps.MapView
-import com.mapbox.maps.Style
-import com.mapbox.maps.extension.compose.MapboxMap
-import com.mapbox.maps.extension.compose.animation.viewport.rememberMapViewportState
-import com.mapbox.maps.extension.compose.annotation.generated.CircleAnnotation
-import com.mapbox.maps.extension.compose.annotation.generated.PolylineAnnotation
-import com.mapbox.maps.extension.compose.style.standard.MapboxStandardSatelliteStyle
-import com.mapbox.maps.extension.compose.style.standard.MapboxStandardStyle
-import com.mapbox.maps.plugin.LocationPuck2D
-import com.mapbox.maps.plugin.animation.camera
-import com.mapbox.maps.plugin.annotation.annotations
-import com.mapbox.maps.plugin.annotation.generated.CircleAnnotationManager
-import com.mapbox.maps.plugin.annotation.generated.CircleAnnotationOptions
-import com.mapbox.maps.plugin.annotation.generated.createCircleAnnotationManager
-import com.mapbox.maps.plugin.locationcomponent.location
-import com.mapbox.navigation.base.ExperimentalPreviewMapboxNavigationAPI
-import com.mapbox.navigation.base.extensions.applyDefaultNavigationOptions
-import com.mapbox.navigation.base.extensions.applyLanguageAndVoiceUnitOptions
-import com.mapbox.navigation.base.route.NavigationRoute
-import com.mapbox.navigation.base.route.NavigationRouterCallback
-import com.mapbox.navigation.base.route.RouterFailure
-import com.mapbox.navigation.base.trip.model.RouteProgress
-import com.mapbox.navigation.core.MapboxNavigation
-import com.mapbox.navigation.core.directions.session.RoutesObserver
-import com.mapbox.navigation.core.lifecycle.MapboxNavigationApp
-import com.mapbox.navigation.core.lifecycle.MapboxNavigationObserver
-import com.mapbox.navigation.core.trip.session.LocationMatcherResult
-import com.mapbox.navigation.core.trip.session.LocationObserver
-import com.mapbox.navigation.core.trip.session.RouteProgressObserver
-import com.mapbox.navigation.ui.maps.camera.NavigationCamera
-import com.mapbox.navigation.ui.maps.camera.data.MapboxNavigationViewportDataSource
-import com.mapbox.navigation.ui.maps.location.NavigationLocationProvider
-import com.mapbox.navigation.ui.maps.route.arrow.api.MapboxRouteArrowApi
-import com.mapbox.navigation.ui.maps.route.arrow.api.MapboxRouteArrowView
-import com.mapbox.navigation.ui.maps.route.arrow.model.RouteArrowOptions
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineApi
-import com.mapbox.navigation.ui.maps.route.line.api.MapboxRouteLineView
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineApiOptions
-import com.mapbox.navigation.ui.maps.route.line.model.MapboxRouteLineViewOptions
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
-import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
-import com.xateenergia.vendedoresminum.domain.model.NearbyCustomer
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.EmptyState
 import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
@@ -309,7 +258,7 @@ fun VisitMapScreen(
 
     if (state.isNavigationActive) {
         Box(modifier = Modifier.fillMaxSize()) {
-            OfficialMapboxNavigationExperience(
+            GoogleNavigationExperience(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
                 onStopNavigation = viewModel::requestNavigationFinish,
@@ -373,7 +322,7 @@ fun VisitMapScreen(
     }
 
     // Uma rota recebida da agenda nunca deve cair no criador de rota. Enquanto
-    // o GPS e o Mapbox sao preparados, mantemos um estado de passagem claro.
+    // o GPS e o Navigation SDK sao preparados, mantemos um estado de passagem claro.
     if (sharedRouteId != null) {
         SharedRouteLaunchingScreen(
             routeName = state.sharedRouteName,
@@ -1026,103 +975,6 @@ private fun PlannerSwitchRow(
     }
 }
 
-@Composable
-private fun VisitMap(
-    state: VisitUiState,
-    modifier: Modifier,
-    onMapClick: (Coordinate) -> Unit,
-    onMarkerClick: (Long) -> Unit
-) {
-    val mapViewportState = rememberMapViewportState {
-        setCameraOptions {
-            center(Point.fromLngLat(-46.6333, -23.5505))
-            zoom(11.0)
-        }
-    }
-
-    LaunchedEffect(state.origin) {
-        val origin = state.origin
-        if (origin != null) {
-            mapViewportState.easeTo(
-                CameraOptions.Builder()
-                    .center(Point.fromLngLat(origin.longitude, origin.latitude))
-                    .zoom(13.5)
-                    .build()
-            )
-        }
-    }
-
-    val originPoint = state.origin?.let { Point.fromLngLat(it.longitude, it.latitude) }
-    val currentLocationPoint = state.currentLocation?.let { Point.fromLngLat(it.longitude, it.latitude) }
-    val roadLinePoints = state.roadRoutePoints.map {
-        Point.fromLngLat(it.longitude, it.latitude)
-    }
-
-    Box(modifier = modifier) {
-        MapboxMap(
-            modifier = Modifier.fillMaxSize(),
-            mapViewportState = mapViewportState,
-            onMapClickListener = { point ->
-                onMapClick(Coordinate(point.latitude(), point.longitude()))
-                true
-            },
-            style = {
-                if (state.mapMode == "SATELLITE") {
-                    MapboxStandardSatelliteStyle()
-                } else {
-                    MapboxStandardStyle()
-                }
-            }
-        ) {
-            if (originPoint != null) {
-                // Marcador do prospecto/origem escolhido pelo vendedor.
-                CircleAnnotation(point = originPoint) {
-                    circleColor = MinumColors.MapStart
-                    circleRadius = 8.0
-                    circleStrokeColor = MinumColors.MapPinStroke
-                    circleStrokeWidth = 2.5
-                }
-            }
-
-            if (currentLocationPoint != null) {
-                // Posicao ao vivo do vendedor, atualizada pelo GPS do aparelho.
-                CircleAnnotation(point = currentLocationPoint) {
-                    circleColor = MinumColors.MapCurrentLocation
-                    circleRadius = 9.0
-                    circleStrokeColor = MinumColors.MapPinStroke
-                    circleStrokeWidth = 3.0
-                }
-            }
-
-            state.nearbyCustomers.forEach { item ->
-                val selected = item.customer.id in state.selectedCustomerIds
-                val navCoord = item.customer.navigationCoordinate
-                val customerPoint = Point.fromLngLat(navCoord.longitude, navCoord.latitude)
-
-                // Clientes: azul quando selecionados, verde da marca quando apenas listados.
-                CircleAnnotation(point = customerPoint) {
-                    interactionsState.onClicked {
-                        onMarkerClick(item.customer.id)
-                        true
-                    }
-                    circleColor = if (selected) MinumColors.MapCustomerSelected else MinumColors.MapCustomer
-                    circleRadius = if (selected) 7.0 else 6.0
-                    circleStrokeColor = MinumColors.MapPinStroke
-                    circleStrokeWidth = 2.0
-                }
-            }
-
-            if (roadLinePoints.size > 1) {
-                // Linha real calculada pelo Mapbox Directions, seguindo ruas e restricoes de direcao.
-                PolylineAnnotation(points = roadLinePoints) {
-                    lineColor = MinumColors.MapRouteLine
-                    lineWidth = 5.0
-                }
-            }
-        }
-    }
-}
-
 
 /** Solicita um motivo antes de encerrar uma rota que ainda possui pendencias. */
 @Composable
@@ -1290,423 +1142,21 @@ private fun SharedRouteLaunchingScreen(
     }
 }
 
-@OptIn(ExperimentalPreviewMapboxNavigationAPI::class)
-@SuppressLint("MissingPermission")
-@Composable
-private fun OfficialMapboxNavigationExperience(
-    state: VisitUiState,
-    modifier: Modifier,
-    onStopNavigation: () -> Unit,
-    onNextStop: () -> Unit,
-    onShowPendingStops: () -> Unit,
-    onStopMarkerClick: (Customer) -> Unit
-) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var mapboxNavigationInstance by remember { mutableStateOf<MapboxNavigation?>(null) }
-    var navigationController by remember { mutableStateOf<OfficialNavigationController?>(null) }
-    var requestedRouteKey by remember { mutableStateOf<String?>(null) }
-    val navigationPresentationState = remember { mutableStateOf(NavigationPresentationState()) }
-    val uiHandler = remember { Handler(Looper.getMainLooper()) }
-    val navigationPresentation = navigationPresentationState.value
-    val navigationTarget = state.optimizedStops
-        .firstOrNull { it.customer.id == state.navigationTargetCustomerId }
-    val pendingStopCount = state.pendingStops().size
-
-    val navigationObserver = remember {
-        object : MapboxNavigationObserver {
-            override fun onAttached(mapboxNavigation: MapboxNavigation) {
-                mapboxNavigationInstance = mapboxNavigation
-                navigationController?.attach(mapboxNavigation)
-            }
-
-            override fun onDetached(mapboxNavigation: MapboxNavigation) {
-                navigationController?.detach(mapboxNavigation)
-                if (mapboxNavigationInstance == mapboxNavigation) {
-                    mapboxNavigationInstance = null
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(mapboxNavigationInstance, navigationController) {
-        val navigation = mapboxNavigationInstance
-        val controller = navigationController
-        if (navigation != null && controller != null) {
-            controller.attach(navigation)
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, navigationObserver) {
-        MapboxNavigationApp.attach(lifecycleOwner)
-        MapboxNavigationApp.registerObserver(navigationObserver)
-        onDispose {
-            navigationController?.detach(mapboxNavigationInstance)
-            mapboxNavigationInstance?.setNavigationRoutes(emptyList())
-            mapboxNavigationInstance?.stopTripSession()
-            MapboxNavigationApp.unregisterObserver(navigationObserver)
-            MapboxNavigationApp.detach(lifecycleOwner)
-        }
-    }
-
-    LaunchedEffect(mapboxNavigationInstance, state.navigationWaypoints) {
-        val navigation = mapboxNavigationInstance ?: return@LaunchedEffect
-        val waypoints = state.navigationWaypoints
-        if (waypoints.size < 2) {
-            requestedRouteKey = null
-            navigation.setNavigationRoutes(emptyList())
-            navigationController?.clearRoute()
-            return@LaunchedEffect
-        }
-
-        val routeKey = waypoints.joinToString("|") { "${it.latitude},${it.longitude}" }
-        if (requestedRouteKey == routeKey) return@LaunchedEffect
-        requestedRouteKey = routeKey
-        navigationPresentationState.value = NavigationPresentationState(
-            instruction = "Atualizando percurso",
-            maneuverDistanceLabel = "Calculando a melhor rota pelas ruas"
-        )
-
-        val points = waypoints.map { Point.fromLngLat(it.longitude, it.latitude) }
-        navigation.requestRoutes(
-            RouteOptions.builder()
-                .applyDefaultNavigationOptions()
-                .applyLanguageAndVoiceUnitOptions(context)
-                .coordinatesList(points)
-                .waypointNamesList(
-                    listOf(
-                        "Sua posição",
-                        navigationTarget?.customer?.name ?: "Próxima parada"
-                    )
-                )
-                .build(),
-            object : NavigationRouterCallback {
-                override fun onRoutesReady(
-                    routes: List<NavigationRoute>,
-                    routerOrigin: String
-                ) {
-                    navigation.setNavigationRoutes(routes)
-                    navigation.startTripSession(withForegroundService = false)
-                    navigationController?.followRoute()
-                }
-
-                override fun onFailure(reasons: List<RouterFailure>, routeOptions: RouteOptions) {
-                    requestedRouteKey = null
-                    uiHandler.post {
-                        navigationPresentationState.value = NavigationPresentationState(
-                            instruction = "Não foi possível atualizar o trajeto",
-                            maneuverDistanceLabel = "Confira a conexão e tente novamente"
-                        )
-                    }
-                }
-
-                override fun onCanceled(routeOptions: RouteOptions, routerOrigin: String) {
-                    requestedRouteKey = null
-                }
-            }
-        )
-    }
-
-    Box(modifier = modifier) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { viewContext ->
-                val mapView = MapView(viewContext)
-                val locationProvider = NavigationLocationProvider()
-
-                mapView.location.apply {
-                    setLocationProvider(locationProvider)
-                    locationPuck = LocationPuck2D(
-                        bearingImage = ImageHolder.from(com.mapbox.navigation.ui.maps.R.drawable.mapbox_navigation_puck_icon)
-                    )
-                    enabled = true
-                    puckBearingEnabled = true
-                }
-                state.navigationWaypoints.firstOrNull()?.let { start ->
-                    mapView.getMapboxMap().setCamera(
-                        CameraOptions.Builder()
-                            .center(Point.fromLngLat(start.longitude, start.latitude))
-                            .zoom(15.5)
-                            .pitch(45.0)
-                            .build()
-                    )
-                }
-
-                navigationController = OfficialNavigationController(
-                    context = viewContext,
-                    mapView = mapView,
-                    locationProvider = locationProvider,
-                    onNavigationPresentationChange = { presentation ->
-                        navigationPresentationState.value = presentation
-                    }
-                )
-                val controller = navigationController
-                mapView.getMapboxMap().loadStyle(Style.STANDARD) {
-                    controller?.renderStopMarkers(
-                        stops = state.optimizedStops,
-                        stopVisitStatuses = state.stopVisitStatuses,
-                        navigationTargetCustomerId = state.navigationTargetCustomerId,
-                        deferredCustomerIds = state.deferredNavigationCustomerIds,
-                        onStopMarkerClick = onStopMarkerClick
-                    )
-                }
-
-                mapView
-            },
-            update = {
-                navigationController?.renderStopMarkers(
-                    stops = state.optimizedStops,
-                    stopVisitStatuses = state.stopVisitStatuses,
-                    navigationTargetCustomerId = state.navigationTargetCustomerId,
-                    deferredCustomerIds = state.deferredNavigationCustomerIds,
-                    onStopMarkerClick = onStopMarkerClick
-                )
-            }
-        )
-
-        NavigationGuidanceOverlay(
-            presentation = navigationPresentation,
-            destinationName = navigationTarget?.customer?.name,
-            pendingStopCount = pendingStopCount,
-            onNextStop = onNextStop,
-            onShowPendingStops = onShowPendingStops,
-            onStopNavigation = onStopNavigation,
-            modifier = Modifier.fillMaxSize()
-        )
-    }
-}
-
-private class OfficialNavigationController(
-    context: Context,
-    private val mapView: MapView,
-    private val locationProvider: NavigationLocationProvider,
-    private val onNavigationPresentationChange: (NavigationPresentationState) -> Unit
-) {
-    private val mapboxMap = mapView.getMapboxMap()
-    private val viewportDataSource = MapboxNavigationViewportDataSource(mapboxMap)
-    private val navigationCamera = NavigationCamera(
-        mapboxMap = mapboxMap,
-        cameraPlugin = mapView.camera,
-        viewportDataSource = viewportDataSource
-    )
-    private val routeLineApi = MapboxRouteLineApi(MapboxRouteLineApiOptions.Builder().build())
-    private val routeLineView = MapboxRouteLineView(MapboxRouteLineViewOptions.Builder(context).build())
-    private val routeArrowApi = MapboxRouteArrowApi()
-    private val routeArrowView = MapboxRouteArrowView(RouteArrowOptions.Builder(context).build())
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var attachedNavigation: MapboxNavigation? = null
-    private var stopAnnotationManager: CircleAnnotationManager? = null
-    private val customerByAnnotationId = mutableMapOf<String, Customer>()
-    private var onStopMarkerClick: (Customer) -> Unit = {}
-
-    private val locationObserver = object : LocationObserver {
-        override fun onNewRawLocation(rawLocation: com.mapbox.common.location.Location) = Unit
-
-        override fun onNewLocationMatcherResult(locationMatcherResult: LocationMatcherResult) {
-            val enhancedLocation = locationMatcherResult.enhancedLocation
-            locationProvider.changePosition(enhancedLocation, locationMatcherResult.keyPoints)
-            viewportDataSource.onLocationChanged(enhancedLocation)
-            viewportDataSource.evaluate()
-            navigationCamera.requestNavigationCameraToFollowing()
-        }
-    }
-
-    private val routesObserver = RoutesObserver { result ->
-        val routes = result.navigationRoutes
-        if (routes.isEmpty()) {
-            clearRoute()
-        } else {
-            routeLineApi.setNavigationRoutes(routes) { routeDrawData ->
-                mapboxMap.getStyle { style ->
-                    routeLineView.renderRouteDrawData(style, routeDrawData)
-                }
-            }
-
-            routes.firstOrNull()?.let { route ->
-                publishNavigationPresentation(
-                    NavigationPresentationState(
-                        instruction = "Siga pela rota planejada",
-                        maneuverDistanceLabel = "Aguardando sua posição",
-                        remainingDistanceMeters = route.directionsRoute.distance(),
-                        remainingDurationSeconds = route.directionsRoute.duration(),
-                        isRouteReady = true
-                    )
-                )
-                viewportDataSource.onRouteChanged(route)
-                viewportDataSource.evaluate()
-                followRoute()
-            }
-        }
-    }
-
-    private val routeProgressObserver = RouteProgressObserver { routeProgress ->
-        viewportDataSource.onRouteProgressChanged(routeProgress)
-        viewportDataSource.evaluate()
-        navigationCamera.requestNavigationCameraToFollowing()
-
-        routeLineApi.updateWithRouteProgress(routeProgress) { update ->
-            mapboxMap.getStyle { style ->
-                routeLineView.renderRouteLineUpdate(style, update)
-            }
-        }
-
-        mapboxMap.getStyle { style ->
-            routeArrowView.renderManeuverUpdate(
-                style,
-                routeArrowApi.addUpcomingManeuverArrow(routeProgress)
-            )
-        }
-
-        val stepProgress = routeProgress.currentLegProgress?.currentStepProgress
-        val instruction = stepProgress?.step?.maneuver()?.instruction()
-            ?.takeIf { it.isNotBlank() }
-            ?: "Siga pela rota"
-        val nextManeuverDistance = stepProgress?.distanceRemaining?.toDouble()
-            ?: routeProgress.distanceRemaining.toDouble()
-        val remainingDistanceMeters = routeProgress.distanceRemaining.toDouble()
-        val remainingDurationSeconds = routeProgress.durationRemaining
-        publishNavigationPresentation(
-            NavigationPresentationState(
-                instruction = instruction,
-                maneuverDistanceLabel = "Em ${formatDistance(nextManeuverDistance)}",
-                remainingDistanceMeters = remainingDistanceMeters,
-                remainingDurationSeconds = remainingDurationSeconds,
-                isRouteReady = true
-            )
-        )
-    }
-
-    fun attach(mapboxNavigation: MapboxNavigation) {
-        if (attachedNavigation == mapboxNavigation) return
-        detach(attachedNavigation)
-        attachedNavigation = mapboxNavigation
-        mapboxNavigation.registerLocationObserver(locationObserver)
-        mapboxNavigation.registerRoutesObserver(routesObserver)
-        mapboxNavigation.registerRouteProgressObserver(routeProgressObserver)
-    }
-
-    fun detach(mapboxNavigation: MapboxNavigation?) {
-        val navigation = mapboxNavigation ?: return
-        if (attachedNavigation != navigation) return
-        navigation.unregisterLocationObserver(locationObserver)
-        navigation.unregisterRoutesObserver(routesObserver)
-        navigation.unregisterRouteProgressObserver(routeProgressObserver)
-        mapboxMap.getStyle { style ->
-            routeArrowView.render(style, routeArrowApi.clearArrows())
-            routeLineApi.clearRouteLine { clearValue ->
-                routeLineView.renderClearRouteLineValue(style, clearValue)
-            }
-        }
-        routeLineApi.cancel()
-        attachedNavigation = null
-    }
-
-    fun followRoute() {
-        viewportDataSource.evaluate()
-        navigationCamera.requestNavigationCameraToOverview()
-        navigationCamera.requestNavigationCameraToFollowing()
-    }
-
-    fun clearRoute() {
-        mapboxMap.getStyle { style ->
-            routeArrowView.render(style, routeArrowApi.clearArrows())
-            routeLineApi.clearRouteLine { clearValue ->
-                routeLineView.renderClearRouteLineValue(style, clearValue)
-            }
-        }
-        publishNavigationPresentation(
-            NavigationPresentationState(
-                instruction = "Nenhuma parada ativa",
-                maneuverDistanceLabel = "Escolha uma pendência para continuar"
-            )
-        )
-    }
-
-    private fun publishNavigationPresentation(presentation: NavigationPresentationState) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            onNavigationPresentationChange(presentation)
-        } else {
-            mainHandler.post { onNavigationPresentationChange(presentation) }
-        }
-    }
-
-    /** Desenha as paradas da rota e conecta cada marcador a gaveta de feedback. */
-    fun renderStopMarkers(
-        stops: List<NearbyCustomer>,
-        stopVisitStatuses: Map<Long, String>,
-        navigationTargetCustomerId: Long?,
-        deferredCustomerIds: Set<Long>,
-        onStopMarkerClick: (Customer) -> Unit
-    ) {
-        this.onStopMarkerClick = onStopMarkerClick
-        mapboxMap.getStyle {
-            val manager = stopAnnotationManager ?: mapView.annotations
-                .createCircleAnnotationManager()
-                .also { annotationManager ->
-                    annotationManager.addClickListener { annotation ->
-                        customerByAnnotationId[annotation.id]?.let(this.onStopMarkerClick)
-                        true
-                    }
-                    stopAnnotationManager = annotationManager
-                }
-
-            manager.deleteAll()
-            customerByAnnotationId.clear()
-            stops.forEach { stop ->
-                val customer = stop.customer
-                val markerColor = when {
-                    customer.id == navigationTargetCustomerId -> MinumColors.MapTarget.toArgb()
-                    stopVisitStatuses[customer.id] == "visited" -> MinumColors.MapVisited.toArgb()
-                    stopVisitStatuses[customer.id] == "not_visited" -> MinumColors.MapNotVisited.toArgb()
-                    customer.id in deferredCustomerIds -> MinumColors.MapDeferred.toArgb()
-                    else -> MinumColors.MapPending.toArgb()
-                }
-                val markerStrokeColor = if (customer.id == navigationTargetCustomerId) {
-                    MinumColors.MapTargetStroke.toArgb()
-                } else {
-                    MinumColors.MapPinStroke.toArgb()
-                }
-                val annotation = manager.create(
-                    CircleAnnotationOptions()
-                        .withPoint(
-                            Point.fromLngLat(
-                                customer.navigationCoordinate.longitude,
-                                customer.navigationCoordinate.latitude
-                            )
-                        )
-                        .withCircleColor(markerColor)
-                        .withCircleRadius(10.0)
-                        .withCircleStrokeColor(markerStrokeColor)
-                        .withCircleStrokeWidth(3.0)
-                )
-                customerByAnnotationId[annotation.id] = customer
-            }
-        }
-    }
-}
-
-/** Dados de percurso recebidos dos observadores oficiais do Mapbox Navigation. */
-private data class NavigationPresentationState(
-    val instruction: String = "Preparando navegação",
-    val maneuverDistanceLabel: String = "Aguardando GPS",
-    val remainingDistanceMeters: Double? = null,
-    val remainingDurationSeconds: Double? = null,
-    val isRouteReady: Boolean = false
-)
-
 /**
  * Sobreposicao Compose que deixa a navegacao legivel com uma mao, sem cobrir
- * o mapa com controles nativos. A rota, a seta e os recalculos continuam sob
- * responsabilidade integral do SDK oficial do Mapbox.
+ * o mapa com controles nativos. A rota, as manobras e os recalculos ficam com
+ * o Navigation SDK do Google; no topo aparece so um aviso quando nao ha guia.
  */
 @Composable
-private fun NavigationGuidanceOverlay(
+internal fun NavigationGuidanceOverlay(
     presentation: NavigationPresentationState,
     destinationName: String?,
     pendingStopCount: Int,
     onNextStop: () -> Unit,
     onShowPendingStops: () -> Unit,
     onStopNavigation: () -> Unit,
+    onRetry: () -> Unit,
+    onBottomPanelHeightChange: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hasActiveDestination = !destinationName.isNullOrBlank()
@@ -1718,8 +1168,10 @@ private fun NavigationGuidanceOverlay(
     val etaLabel = presentation.remainingDurationSeconds?.let(::formatEta) ?: MinumMissingValue
 
     Box(modifier = modifier) {
-        // Painel da manobra: fundo escuro da marca para leitura rapida sobre o mapa.
-        Surface(
+        // Aviso do topo: fundo escuro da marca para leitura rapida sobre o mapa.
+        // Com a guia ativa ele some e o cabecalho do Google mostra as manobras.
+        val statusMessage = presentation.statusMessage
+        if (statusMessage != null) Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -1755,20 +1207,30 @@ private fun NavigationGuidanceOverlay(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
                 ) {
-                    MinumEyebrow("Próxima manobra", color = MinumColors.OnDark)
+                    MinumEyebrow("Navegação", color = MinumColors.OnDark)
                     Text(
-                        text = presentation.instruction,
+                        text = statusMessage,
                         style = MinumTextStyles.SheetTitle,
                         color = MinumColors.OnPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = presentation.maneuverDistanceLabel,
-                        style = MinumTextStyles.Help,
-                        color = MinumColors.OnDark,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    presentation.statusDetail?.let { detail ->
+                        Text(
+                            text = detail,
+                            style = MinumTextStyles.Help,
+                            color = MinumColors.OnDark,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (presentation.canRetry) {
+                    MinumButton(
+                        text = "Tentar de novo",
+                        onClick = onRetry,
+                        variant = MinumButtonVariant.Secondary,
+                        size = MinumButtonSize.Small
                     )
                 }
             }
@@ -1777,6 +1239,13 @@ private fun NavigationGuidanceOverlay(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .onGloballyPositioned { coordinates ->
+                    // Altura ocupada do painel ate a borda de baixo, para o mapa reservar esse espaco.
+                    onBottomPanelHeightChange(
+                        (coordinates.parentLayoutCoordinates?.size?.height ?: 0) -
+                            coordinates.positionInParent().y.toInt()
+                    )
+                }
                 .navigationBarsPadding()
                 .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Md)
                 .fillMaxWidth(),

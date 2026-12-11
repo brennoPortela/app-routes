@@ -49,7 +49,7 @@ import org.junit.runners.Parameterized
 
 /**
  * Capturas das telas em 360 dp e 411 dp de largura, renderizadas no JVM pelo
- * Paparazzi (sem emulador). O mapa do Mapbox nao renderiza fora do aparelho:
+ * Paparazzi (sem emulador). O mapa do Google nao renderiza fora do aparelho:
  * nas telas de visita ele aparece como um fundo liso atras das folhas.
  *
  * Gerar as imagens: ./gradlew :app:recordPaparazziDebug

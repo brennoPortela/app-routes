@@ -14,6 +14,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.VendedoresMinum">
 
+        <!-- Chave do Google para o mapa e o Navigation SDK (vem do local.properties). -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${googleMapsApiKey}" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

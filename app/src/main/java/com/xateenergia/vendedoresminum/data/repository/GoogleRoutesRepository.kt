@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 /**
  * Calcula a rota pela Routes API do Google (computeRoutes), com trânsito.
- * Não usa biblioteca nova: é uma chamada HTTP, como já era no Mapbox.
+ * Não usa biblioteca nova: é uma chamada HTTP, como já era no cálculo anterior.
  */
 @Singleton
 class GoogleRoutesRepository @Inject constructor(
