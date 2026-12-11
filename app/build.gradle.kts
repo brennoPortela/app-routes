@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
     id("com.google.gms.google-services")
     id("dagger.hilt.android.plugin")
@@ -19,12 +20,12 @@ val localProperties = Properties().apply {
 
 android {
     namespace = "com.xateenergia.vendedoresminum"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.xateenergia.vendedoresminum"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
 
@@ -52,16 +53,8 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {
@@ -79,6 +72,12 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 kapt {
     correctErrorTypes = true
 }
@@ -86,6 +85,9 @@ kapt {
 // O Paparazzi renderiza as telas com o layoutlib dentro do JVM de testes.
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1g"
+    // O relatorio HTML do Paparazzi 2.0 usa uma classe que so existe no Gradle 9.
+    // Os resultados continuam em XML (build/test-results).
+    reports.html.required.set(false)
 }
 
 dependencies {
@@ -111,13 +113,13 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
     // ===== Room =====
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
 
     // ===== Hilt =====
-    implementation("com.google.dagger:hilt-android:2.51.1")
-    kapt("com.google.dagger:hilt-compiler:2.51.1")
+    implementation("com.google.dagger:hilt-android:2.58")
+    kapt("com.google.dagger:hilt-compiler:2.58")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // ===== DataStore =====
@@ -142,7 +144,7 @@ dependencies {
     implementation("com.google.firebase:firebase-functions-ktx")
 
     // ===== Desugaring =====
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     // ===== Testes =====
     testImplementation("junit:junit:4.13.2")
