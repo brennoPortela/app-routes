@@ -38,6 +38,7 @@ import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
+import com.xateenergia.vendedoresminum.presentation.components.LocalMinumClock
 import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
 import com.xateenergia.vendedoresminum.presentation.components.MinumButton
 import com.xateenergia.vendedoresminum.presentation.components.MinumButtonVariant
@@ -183,10 +184,11 @@ private fun InProgressAttendanceSheet(
     onCheckout: () -> Unit,
     onCall: () -> Unit
 ) {
-    var now by remember(attendance.id) { mutableStateOf(System.currentTimeMillis()) }
+    val clock = LocalMinumClock.current
+    var now by remember(attendance.id) { mutableStateOf(clock()) }
     LaunchedEffect(attendance.id) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = clock()
             delay(1_000)
         }
     }
