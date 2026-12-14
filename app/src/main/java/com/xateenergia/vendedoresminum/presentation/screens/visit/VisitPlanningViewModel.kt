@@ -20,6 +20,7 @@ import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.CustomerFilters
@@ -682,7 +683,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
 
@@ -727,7 +728,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
         val target = current.optimizedStops.firstOrNull { it.customer.id == customerId } ?: return
@@ -768,7 +769,7 @@ class VisitPlanningViewModel @Inject constructor(
                     attendancePanelMode = activeAttendance.toPanelMode()
                 )
             }
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de encerrar a rota.")
+            showMessage(activeAttendance.pendingStepMessage("encerrar a rota"))
             return
         }
 
@@ -882,7 +883,7 @@ class VisitPlanningViewModel @Inject constructor(
                         attendancePanelMode = active.toPanelMode()
                     )
                 }
-                showMessage("Existe um atendimento em andamento para ${active.customerName}. Faca o checkout antes de iniciar outro.")
+                showMessage(active.pendingStepMessage("iniciar outro atendimento"))
             }
 
             active != null -> {
@@ -1054,6 +1055,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val active = current.activeAttendance
         val normalizedFeedback = feedback.trim()
+        val feedbackProblem = VisitFeedbackRules.check(normalizedFeedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1066,9 +1068,7 @@ class VisitPlanningViewModel @Inject constructor(
             active.status != VisitAttendanceStatus.AWAITING_FEEDBACK -> {
                 showMessage("Faca o checkout antes de informar o resultado da visita.")
             }
-            normalizedFeedback.length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1130,6 +1130,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val routeId = current.activeRouteId
         val location = current.currentLocation
+        val feedbackProblem = VisitFeedbackRules.check(feedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1140,9 +1141,7 @@ class VisitPlanningViewModel @Inject constructor(
                 showMessage("Salve a rota antes de registrar uma visita.")
             }
             location == null -> showMessage("Aguardando sua localizacao. Ative o GPS e tente novamente.")
-            feedback.trim().length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1612,7 +1611,17 @@ private fun VisitAttendance.toPanelMode(): AttendancePanelMode {
     }
 }
 
-private const val MINIMUM_FEEDBACK_LENGTH = 20
+/**
+ * O que falta para liberar o vendedor: o checkout, ou, depois dele,
+ * o texto de como foi a visita.
+ */
+private fun VisitAttendance.pendingStepMessage(action: String): String {
+    return if (status == VisitAttendanceStatus.AWAITING_FEEDBACK) {
+        "Preencha como foi a visita de $customerName antes de $action."
+    } else {
+        "Faça o checkout de $customerName antes de $action."
+    }
+}
 private const val MAX_TELEMETRY_ACCURACY_METERS = 75f
 private const val MAX_TELEMETRY_INTERVAL_MILLIS = 120_000L
 private const val MAX_TELEMETRY_SEGMENT_METERS = 2_000.0
