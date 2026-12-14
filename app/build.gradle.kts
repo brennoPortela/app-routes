@@ -5,10 +5,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
-    id("com.google.gms.google-services")
     id("dagger.hilt.android.plugin")
     id("com.google.dagger.hilt.android")
     id("app.cash.paparazzi")
+}
+
+// O google-services.json fica fora do Git. Sem ele (no workflow do iOS, por
+// exemplo), o projeto raiz nao registra o plugin do Google Services e o :app
+// segue sem ele; com o arquivo, o build do app continua igual.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 val localProperties = Properties().apply {
