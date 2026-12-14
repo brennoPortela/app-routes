@@ -1,4 +1,17 @@
-# Copie este arquivo para local.properties e informe sua chave do Google Maps.
-# O app compila com valor vazio, mas o mapa real exige uma chave válida.
-MAPS_API_KEY=
+# Copie este arquivo para local.properties (que nao vai para o Git) e preencha.
 
+# Chave do Google Cloud usada pelo calculo de rota, pelo mapa e pela navegacao.
+# Ative nela: Routes API, Maps SDK for Android e Navigation SDK (com faturamento).
+# O app compila com valor vazio, mas o mapa e a navegacao exigem uma chave valida.
+GOOGLE_MAPS_API_KEY=
+
+# Quem calcula a rota: google (padrao) ou simulado (linhas retas, sem chave).
+ROUTES_PROVIDER=google
+
+# Onde o vendedor e guiado ate cada parada:
+# maps (padrao): abre o app Google Maps, sem custo por destino;
+# app: navegacao dentro do app pelo Navigation SDK, cobrada por destino.
+NAV_MODE=maps
+
+# So vale com NAV_MODE=app: true faz o carro andar sozinho pela rota (teste no emulador).
+NAV_SIMULATE=false

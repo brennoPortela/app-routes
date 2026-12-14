@@ -16,11 +16,11 @@ import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteQuotaReposit
 import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteTelemetryRepository
 import com.xateenergia.vendedoresminum.data.repository.FirebaseSharedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.FirebaseVisitAttendanceRepository
-import com.xateenergia.vendedoresminum.data.repository.MapboxDirectionsRepository
 import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.CustomerFilters
@@ -30,6 +30,7 @@ import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.domain.usecase.FindNearbyCustomersUseCase
 import com.xateenergia.vendedoresminum.domain.usecase.GeocodeAddressUseCase
+import com.xateenergia.vendedoresminum.domain.repository.DirectionsRepository
 import com.xateenergia.vendedoresminum.domain.usecase.OptimizeVisitOrderUseCase
 import com.xateenergia.vendedoresminum.domain.usecase.SavePlannedRouteUseCase
 import com.xateenergia.vendedoresminum.utils.GeoUtils
@@ -54,7 +55,7 @@ class VisitPlanningViewModel @Inject constructor(
     private val optimizeVisitOrderUseCase: OptimizeVisitOrderUseCase,
     private val savePlannedRouteUseCase: SavePlannedRouteUseCase,
     private val geocodeAddressUseCase: GeocodeAddressUseCase,
-    private val mapboxDirectionsRepository: MapboxDirectionsRepository,
+    private val directionsRepository: DirectionsRepository,
     private val customerRepository: CustomerRepository,
     private val plannedRouteRepository: PlannedRouteRepository,
     private val firebaseSharedRouteRepository: FirebaseSharedRouteRepository,
@@ -604,7 +605,7 @@ class VisitPlanningViewModel @Inject constructor(
             }
             return
         }
-        if (routeCoordinates.size > 25) {
+        if (routeCoordinates.size > directionsRepository.maxCoordinates) {
             _state.update {
                 it.copy(
                     roadRoutePoints = emptyList(),
@@ -614,7 +615,8 @@ class VisitPlanningViewModel @Inject constructor(
                     isNavigationActive = false,
                     navigationWaypoints = emptyList(),
                     isRouteLoading = false,
-                    message = "O Mapbox calcula ate 25 pontos por rota. Selecione no maximo 24 clientes."
+                    message = "O ${directionsRepository.providerName} calcula ate ${directionsRepository.maxCoordinates} pontos por rota. " +
+                        "Selecione no maximo ${directionsRepository.maxCoordinates - 1} clientes."
                 )
             }
             return
@@ -623,7 +625,7 @@ class VisitPlanningViewModel @Inject constructor(
         roadRouteJob = viewModelScope.launch {
             _state.update { it.copy(isRouteLoading = true, message = null) }
             runCatching {
-                mapboxDirectionsRepository.getDrivingRoute(routeCoordinates)
+                directionsRepository.getDrivingRoute(routeCoordinates)
             }.onSuccess { roadRoute ->
                 _state.update {
                     it.copy(
@@ -681,7 +683,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
 
@@ -726,7 +728,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
         val target = current.optimizedStops.firstOrNull { it.customer.id == customerId } ?: return
@@ -767,7 +769,7 @@ class VisitPlanningViewModel @Inject constructor(
                     attendancePanelMode = activeAttendance.toPanelMode()
                 )
             }
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de encerrar a rota.")
+            showMessage(activeAttendance.pendingStepMessage("encerrar a rota"))
             return
         }
 
@@ -881,7 +883,7 @@ class VisitPlanningViewModel @Inject constructor(
                         attendancePanelMode = active.toPanelMode()
                     )
                 }
-                showMessage("Existe um atendimento em andamento para ${active.customerName}. Faca o checkout antes de iniciar outro.")
+                showMessage(active.pendingStepMessage("iniciar outro atendimento"))
             }
 
             active != null -> {
@@ -1053,6 +1055,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val active = current.activeAttendance
         val normalizedFeedback = feedback.trim()
+        val feedbackProblem = VisitFeedbackRules.check(normalizedFeedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1065,9 +1068,7 @@ class VisitPlanningViewModel @Inject constructor(
             active.status != VisitAttendanceStatus.AWAITING_FEEDBACK -> {
                 showMessage("Faca o checkout antes de informar o resultado da visita.")
             }
-            normalizedFeedback.length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1129,6 +1130,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val routeId = current.activeRouteId
         val location = current.currentLocation
+        val feedbackProblem = VisitFeedbackRules.check(feedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1139,9 +1141,7 @@ class VisitPlanningViewModel @Inject constructor(
                 showMessage("Salve a rota antes de registrar uma visita.")
             }
             location == null -> showMessage("Aguardando sua localizacao. Ative o GPS e tente novamente.")
-            feedback.trim().length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1526,7 +1526,7 @@ private fun VisitUiState.startNavigationMode(
 
 /**
  * Mantem o SDK de navegacao com apenas um destino operacional por vez. Assim,
- * apos o feedback, o Mapbox recebe uma rota nova a partir do GPS atual e nao
+ * apos o feedback, o Navigation SDK recebe uma rota nova a partir do GPS atual e nao
  * tenta continuar guiando o vendedor para a primeira parada da lista antiga.
  */
 private fun VisitUiState.withNavigationTarget(
@@ -1611,7 +1611,17 @@ private fun VisitAttendance.toPanelMode(): AttendancePanelMode {
     }
 }
 
-private const val MINIMUM_FEEDBACK_LENGTH = 20
+/**
+ * O que falta para liberar o vendedor: o checkout, ou, depois dele,
+ * o texto de como foi a visita.
+ */
+private fun VisitAttendance.pendingStepMessage(action: String): String {
+    return if (status == VisitAttendanceStatus.AWAITING_FEEDBACK) {
+        "Preencha como foi a visita de $customerName antes de $action."
+    } else {
+        "Faça o checkout de $customerName antes de $action."
+    }
+}
 private const val MAX_TELEMETRY_ACCURACY_METERS = 75f
 private const val MAX_TELEMETRY_INTERVAL_MILLIS = 120_000L
 private const val MAX_TELEMETRY_SEGMENT_METERS = 2_000.0

@@ -15,6 +15,7 @@ import app.cash.paparazzi.Paparazzi
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.presentation.components.LocalMinumInlineSheets
+import com.xateenergia.vendedoresminum.presentation.components.LocalMinumClock
 import com.xateenergia.vendedoresminum.presentation.screens.auth.AccessDeniedScreen
 import com.xateenergia.vendedoresminum.presentation.screens.auth.AuthStatus
 import com.xateenergia.vendedoresminum.presentation.screens.auth.AuthUiState
@@ -48,7 +49,7 @@ import org.junit.runners.Parameterized
 
 /**
  * Capturas das telas em 360 dp e 411 dp de largura, renderizadas no JVM pelo
- * Paparazzi (sem emulador). O mapa do Mapbox nao renderiza fora do aparelho:
+ * Paparazzi (sem emulador). O mapa do Google nao renderiza fora do aparelho:
  * nas telas de visita ele aparece como um fundo liso atras das folhas.
  *
  * Gerar as imagens: ./gradlew :app:recordPaparazziDebug
@@ -80,7 +81,11 @@ class ScreenScreenshotTest(private val width: Width) {
     private fun shot(name: String, content: @Composable () -> Unit) {
         paparazzi.snapshot(name = "${name}_${width.name.drop(1)}dp") {
             MinumTheme {
-                CompositionLocalProvider(LocalMinumInlineSheets provides true) {
+                CompositionLocalProvider(
+                    LocalMinumInlineSheets provides true,
+                    // Horário fixo: o "Tempo no cliente" não pode depender do dia em que o teste roda.
+                    LocalMinumClock provides { ScreenshotFixtures.NOW_MILLIS }
+                ) {
                     content()
                 }
             }

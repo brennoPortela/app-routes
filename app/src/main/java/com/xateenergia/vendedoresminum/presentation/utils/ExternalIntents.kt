@@ -1,5 +1,6 @@
 package com.xateenergia.vendedoresminum.presentation.utils
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -33,20 +34,33 @@ object ExternalIntents {
         }
     }
 
-    fun navigate(context: Context, coordinate: Coordinate) {
-        val uri = Uri.parse("google.navigation:q=${coordinate.latitude},${coordinate.longitude}&mode=d")
-        val intent = Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            if (intent.resolveActivity(context.packageManager) != null) {
+    /**
+     * Abre a navegacao curva a curva do app Google Maps ate a coordenada.
+     * Sem o Maps instalado, abre o link de rotas do Google (navegador ou outro app).
+     * Nenhum dos dois usa a chave do app nem gera cobranca na Google Maps Platform.
+     * Devolve false quando nada conseguiu abrir.
+     */
+    fun navigate(context: Context, coordinate: Coordinate): Boolean {
+        val point = "${coordinate.latitude},${coordinate.longitude}"
+        val mapsApp = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$point&mode=d"))
+            .setPackage("com.google.android.apps.maps")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val mapsUrl = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$point&travelmode=driving&dir_action=navigate")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Sem resolveActivity: no Android 11+ ele nao enxerga o Maps sem <queries> no manifesto.
+        for (intent in listOf(mapsApp, mapsUrl)) {
+            try {
                 context.startActivity(intent)
-            } else {
-                openMap(context, coordinate)
+                return true
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "Nada abre ${intent.data}", e)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Erro ao abrir navegação", e)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "Erro ao abrir navegação", e)
-            openMap(context, coordinate)
         }
+        return false
     }
 
     /**

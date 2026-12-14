@@ -34,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
+import com.xateenergia.vendedoresminum.presentation.components.LocalMinumClock
 import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
 import com.xateenergia.vendedoresminum.presentation.components.MinumButton
 import com.xateenergia.vendedoresminum.presentation.components.MinumButtonVariant
@@ -66,8 +68,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Date
 import kotlinx.coroutines.delay
-
-private const val MINIMUM_ATTENDANCE_FEEDBACK_LENGTH = 20
 
 /**
  * Gaveta unificada do novo fluxo manual. Cada estado usa o mesmo cliente e o
@@ -183,10 +183,11 @@ private fun InProgressAttendanceSheet(
     onCheckout: () -> Unit,
     onCall: () -> Unit
 ) {
-    var now by remember(attendance.id) { mutableStateOf(System.currentTimeMillis()) }
+    val clock = LocalMinumClock.current
+    var now by remember(attendance.id) { mutableStateOf(clock()) }
     LaunchedEffect(attendance.id) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = clock()
             delay(1_000)
         }
     }
@@ -258,8 +259,8 @@ private fun CheckoutOutcomeSheet(
     var nextActionDueDate by remember(attendance.id) { mutableStateOf("") }
     var showReturnDatePicker by remember(attendance.id) { mutableStateOf(false) }
     val returnDatePickerState = rememberDatePickerState()
-    val feedbackLength = feedback.trim().length
-    val canSave = feedbackLength >= MINIMUM_ATTENDANCE_FEEDBACK_LENGTH && !isSaving
+    val feedbackCheck = VisitFeedbackRules.check(feedback)
+    val canSave = feedbackCheck.isValid && !isSaving
 
     MinumBottomSheet(
         eyebrow = "Finalizar atendimento",
@@ -307,9 +308,17 @@ private fun CheckoutOutcomeSheet(
                 Text(if (wasVisited) "Descreva a conversa e o próximo passo..." else "Descreva o motivo do não atendimento...")
             },
             supportingText = {
-                Text("$feedbackLength/$MINIMUM_ATTENDANCE_FEEDBACK_LENGTH caracteres mínimos")
+                // Espaços e pontuação não contam; o aviso diz o que ainda falta.
+                Text(
+                    if (feedback.isBlank()) {
+                        "Mínimo de ${VisitFeedbackRules.MIN_CHARACTERS} letras ou números"
+                    } else {
+                        feedbackCheck.problem
+                            ?: "${feedbackCheck.characterCount} letras ou números"
+                    }
+                )
             },
-            isError = feedback.isNotBlank() && feedbackLength < MINIMUM_ATTENDANCE_FEEDBACK_LENGTH,
+            isError = feedback.isNotBlank() && !feedbackCheck.isValid,
             modifier = Modifier.fillMaxWidth(),
             minLines = 3,
             maxLines = 6,
