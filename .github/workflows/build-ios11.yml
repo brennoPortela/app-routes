@@ -18,7 +18,9 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: 'zulu'
-          java-version: '17'
+          # Java 21: o Paparazzi 2.0 (testes de captura do :app) exige essa versão
+          # para o Gradle configurar o projeto, mesmo num build só do :shared.
+          java-version: '21'
 
       - name: Configurar cache do Gradle
         uses: gradle/actions/setup-gradle@v3
