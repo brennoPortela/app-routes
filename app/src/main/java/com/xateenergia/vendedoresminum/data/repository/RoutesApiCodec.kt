@@ -14,6 +14,14 @@ object RoutesApiCodec {
     const val MAX_INTERMEDIATES = 25
     const val MAX_COORDINATES = MAX_INTERMEDIATES + 2
 
+    /**
+     * Acima de 10 paradas intermediárias o Google cobra a chamada como Pro.
+     * Rotas maiores são divididas em trechos de até 10 paradas intermediárias,
+     * para que todas as chamadas fiquem no plano Essentials.
+     */
+    const val ESSENTIALS_MAX_INTERMEDIATES = 10
+    const val ESSENTIALS_MAX_POINTS = ESSENTIALS_MAX_INTERMEDIATES + 2
+
     /** Só os campos que o app usa: o Google cobra e responde de acordo com a máscara. */
     const val FIELD_MASK = "routes.distanceMeters," +
         "routes.duration," +
@@ -23,10 +31,35 @@ object RoutesApiCodec {
         "routes.legs.steps.startLocation," +
         "routes.legs.steps.navigationInstruction"
 
-    fun buildRequestBody(points: List<Coordinate>): String {
+    /**
+     * Divide a rota em trechos de até [ESSENTIALS_MAX_POINTS] pontos. Cada trecho
+     * começa no último ponto do anterior, para a linha seguir sem cortes.
+     * Exemplo: 25 pontos viram 3 trechos (pontos 1-12, 12-23 e 23-25).
+     */
+    fun splitIntoEssentialsRequests(points: List<Coordinate>): List<List<Coordinate>> {
         require(points.size >= 2) { "Selecione pelo menos dois pontos para calcular a rota." }
         require(points.size <= MAX_COORDINATES) {
             "O Google calcula até $MAX_COORDINATES pontos por rota. Reduza a seleção."
+        }
+        if (points.size <= ESSENTIALS_MAX_POINTS) return listOf(points)
+        val chunks = mutableListOf<List<Coordinate>>()
+        var start = 0
+        while (start < points.lastIndex) {
+            val end = minOf(start + ESSENTIALS_MAX_POINTS - 1, points.lastIndex)
+            chunks += points.subList(start, end + 1)
+            start = end
+        }
+        return chunks
+    }
+
+    /**
+     * Corpo de uma chamada no plano Essentials: sem trânsito em tempo real
+     * (TRAFFIC_UNAWARE) e com até [ESSENTIALS_MAX_INTERMEDIATES] paradas intermediárias.
+     */
+    fun buildRequestBody(points: List<Coordinate>): String {
+        require(points.size >= 2) { "Selecione pelo menos dois pontos para calcular a rota." }
+        require(points.size <= ESSENTIALS_MAX_POINTS) {
+            "Cada chamada ao Google aceita até $ESSENTIALS_MAX_POINTS pontos no plano Essentials."
         }
         val origin = points.first()
         val destination = points.last()
@@ -41,7 +74,7 @@ object RoutesApiCodec {
                 append("],")
             }
             append("\"travelMode\":\"DRIVE\",")
-            append("\"routingPreference\":\"TRAFFIC_AWARE\",")
+            append("\"routingPreference\":\"TRAFFIC_UNAWARE\",")
             append("\"languageCode\":\"pt-BR\",")
             append("\"units\":\"METRIC\"")
             append('}')

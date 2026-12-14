@@ -9,11 +9,16 @@ import java.net.URL
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Calcula a rota pela Routes API do Google (computeRoutes), com trânsito.
+ * Calcula a rota pela Routes API do Google (computeRoutes) no plano Essentials:
+ * sem trânsito em tempo real e com até 10 paradas intermediárias por chamada.
+ * Rotas maiores viram várias chamadas, uma por trecho, juntadas numa rota só.
  * Não usa biblioteca nova: é uma chamada HTTP, como já era no cálculo anterior.
  */
 @Singleton
@@ -24,9 +29,17 @@ class GoogleRoutesRepository @Inject constructor(
     override val maxCoordinates: Int = RoutesApiCodec.MAX_COORDINATES
 
     override suspend fun getDrivingRoute(points: List<Coordinate>): RoadRoute = withContext(Dispatchers.IO) {
-        val body = RoutesApiCodec.buildRequestBody(points)
+        val chunks = RoutesApiCodec.splitIntoEssentialsRequests(points)
         val apiKey = credentials.googleApiKey()
         require(apiKey.isNotBlank()) { "Chave do Google não configurada no app." }
+        val parts = coroutineScope {
+            chunks.map { chunk -> async { requestRoute(chunk, apiKey) } }.awaitAll()
+        }
+        mergeRoutes(parts)
+    }
+
+    private fun requestRoute(points: List<Coordinate>, apiKey: String): RoadRoute {
+        val body = RoutesApiCodec.buildRequestBody(points)
 
         val connection = (URL(RoutesApiCodec.ENDPOINT).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -38,7 +51,7 @@ class GoogleRoutesRepository @Inject constructor(
             setRequestProperty("X-Goog-FieldMask", RoutesApiCodec.FIELD_MASK)
         }
 
-        try {
+        return try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val responseCode = connection.responseCode
             val response = if (responseCode in 200..299) {
@@ -53,6 +66,17 @@ class GoogleRoutesRepository @Inject constructor(
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** Junta os trechos: o primeiro ponto de cada trecho repete o último do anterior. */
+    private fun mergeRoutes(parts: List<RoadRoute>): RoadRoute {
+        if (parts.size == 1) return parts.single()
+        return RoadRoute(
+            points = parts.flatMapIndexed { index, part -> if (index == 0) part.points else part.points.drop(1) },
+            distanceMeters = parts.sumOf { it.distanceMeters },
+            durationSeconds = parts.sumOf { it.durationSeconds },
+            instructions = parts.flatMap { it.instructions }
+        )
     }
 
     private fun String.errorMessage(): String? {

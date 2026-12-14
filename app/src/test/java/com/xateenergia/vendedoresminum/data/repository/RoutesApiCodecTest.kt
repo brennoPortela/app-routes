@@ -34,7 +34,7 @@ class RoutesApiCodecTest {
     }
 
     @Test
-    fun requestKeepsTheStopOrderAndAsksForTrafficInPortuguese() {
+    fun requestKeepsTheStopOrderWithoutTrafficInPortuguese() {
         val body = RoutesApiCodec.buildRequestBody(
             listOf(
                 Coordinate(-3.73, -38.52),
@@ -54,7 +54,8 @@ class RoutesApiCodecTest {
             )
         )
         assertTrue(body.contains("\"travelMode\":\"DRIVE\""))
-        assertTrue(body.contains("\"routingPreference\":\"TRAFFIC_AWARE\""))
+        // Sem trânsito em tempo real: TRAFFIC_AWARE faria o Google cobrar a chamada como Pro.
+        assertTrue(body.contains("\"routingPreference\":\"TRAFFIC_UNAWARE\""))
         assertTrue(body.contains("\"languageCode\":\"pt-BR\""))
         // A ordem é do app: o Google não deve reordenar as paradas.
         assertFalse(body.contains("optimizeWaypointOrder"))
@@ -68,6 +69,36 @@ class RoutesApiCodecTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun rejectsMoreThanTheGoogleLimit() {
-        RoutesApiCodec.buildRequestBody(List(RoutesApiCodec.MAX_COORDINATES + 1) { Coordinate(-3.7, -38.5) })
+        RoutesApiCodec.splitIntoEssentialsRequests(List(RoutesApiCodec.MAX_COORDINATES + 1) { Coordinate(-3.7, -38.5) })
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun oneRequestNeverGoesAboveTenIntermediates() {
+        RoutesApiCodec.buildRequestBody(List(RoutesApiCodec.ESSENTIALS_MAX_POINTS + 1) { Coordinate(-3.7, -38.5) })
+    }
+
+    @Test
+    fun shortRoutesUseASingleRequest() {
+        val points = pointsNumbered(RoutesApiCodec.ESSENTIALS_MAX_POINTS)
+        assertEquals(listOf(points), RoutesApiCodec.splitIntoEssentialsRequests(points))
+    }
+
+    @Test
+    fun longRoutesAreSplitIntoChainedEssentialsRequests() {
+        val points = pointsNumbered(25)
+
+        val chunks = RoutesApiCodec.splitIntoEssentialsRequests(points)
+
+        assertEquals(listOf(12, 12, 3), chunks.map { it.size })
+        assertEquals(points.first(), chunks.first().first())
+        assertEquals(points.last(), chunks.last().last())
+        // Cada trecho começa onde o anterior terminou.
+        chunks.zipWithNext().forEach { (previous, next) -> assertEquals(previous.last(), next.first()) }
+        // Todos os pontos aparecem, na ordem original.
+        assertEquals(points, chunks.first() + chunks.drop(1).flatMap { it.drop(1) })
+        chunks.forEach { RoutesApiCodec.buildRequestBody(it) }
+    }
+
+    private fun pointsNumbered(count: Int): List<Coordinate> =
+        List(count) { index -> Coordinate(-3.7 - index * 0.01, -38.5) }
 }

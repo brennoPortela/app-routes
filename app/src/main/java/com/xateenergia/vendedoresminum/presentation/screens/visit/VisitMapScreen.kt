@@ -140,6 +140,7 @@ fun VisitMapScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showCustomerPicker by remember { mutableStateOf(false) }
+    val navigationMode = remember(context) { NavigationMode.fromConfig(context) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -258,14 +259,25 @@ fun VisitMapScreen(
 
     if (state.isNavigationActive) {
         Box(modifier = Modifier.fillMaxSize()) {
-            GoogleNavigationExperience(
-                state = state,
-                modifier = Modifier.fillMaxSize(),
-                onStopNavigation = viewModel::requestNavigationFinish,
-                onNextStop = viewModel::navigateToNextStop,
-                onShowPendingStops = viewModel::showPendingStops,
-                onStopMarkerClick = viewModel::openAttendance
-            )
+            if (navigationMode == NavigationMode.InApp) {
+                GoogleNavigationExperience(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    onStopNavigation = viewModel::requestNavigationFinish,
+                    onNextStop = viewModel::navigateToNextStop,
+                    onShowPendingStops = viewModel::showPendingStops,
+                    onStopMarkerClick = viewModel::openAttendance
+                )
+            } else {
+                MapsAppNavigationExperience(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    onStopNavigation = viewModel::requestNavigationFinish,
+                    onNextStop = viewModel::navigateToNextStop,
+                    onShowPendingStops = viewModel::showPendingStops,
+                    onStopMarkerClick = viewModel::openAttendance
+                )
+            }
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -1157,7 +1169,9 @@ internal fun NavigationGuidanceOverlay(
     onStopNavigation: () -> Unit,
     onRetry: () -> Unit,
     onBottomPanelHeightChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    retryLabel: String = "Tentar de novo",
+    showMetrics: Boolean = true
 ) {
     val hasActiveDestination = !destinationName.isNullOrBlank()
     val hasAnotherStop = hasActiveDestination && pendingStopCount > 1
@@ -1227,7 +1241,7 @@ internal fun NavigationGuidanceOverlay(
                 }
                 if (presentation.canRetry) {
                     MinumButton(
-                        text = "Tentar de novo",
+                        text = retryLabel,
                         onClick = onRetry,
                         variant = MinumButtonVariant.Secondary,
                         size = MinumButtonSize.Small
@@ -1282,6 +1296,7 @@ internal fun NavigationGuidanceOverlay(
                     }
                 }
 
+                if (showMetrics) {
                 MinumDivider()
 
                 Row(
@@ -1296,6 +1311,7 @@ internal fun NavigationGuidanceOverlay(
                     NavigationMetric(label = "Tempo", value = durationLabel, modifier = Modifier.weight(1f))
                     VerticalDivider(color = MinumColors.CardBorder)
                     NavigationMetric(label = "Chegada", value = etaLabel, modifier = Modifier.weight(1f))
+                }
                 }
 
                 Row(
