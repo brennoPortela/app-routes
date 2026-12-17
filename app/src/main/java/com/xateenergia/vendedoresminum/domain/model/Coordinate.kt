@@ -1,6 +1,4 @@
 package com.xateenergia.vendedoresminum.domain.model
 
-data class Coordinate(
-    val latitude: Double,
-    val longitude: Double
-)
+/** A coordenada mora no modulo compartilhado (Android e iOS). */
+typealias Coordinate = com.xateenergia.vendedoresminum.shared.geo.Coordinate

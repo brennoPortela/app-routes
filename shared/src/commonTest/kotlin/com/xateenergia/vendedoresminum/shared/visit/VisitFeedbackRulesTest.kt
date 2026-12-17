@@ -1,9 +1,9 @@
-package com.xateenergia.vendedoresminum.domain.model
+package com.xateenergia.vendedoresminum.shared.visit
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class VisitFeedbackRulesTest {
     @Test
@@ -18,14 +18,15 @@ class VisitFeedbackRulesTest {
         val check = VisitFeedbackRules.check("ok ok ok .......... ok ok ok           ")
         assertFalse(check.isValid)
         assertEquals(12, check.characterCount)
-        assertEquals("Escreva pelo menos 20 letras ou números (faltam 8).", check.problem)
+        assertEquals(3, check.missingCharacters)
+        assertEquals("Faltam 3 caracteres", check.problem)
     }
 
     @Test
     fun oneLongWordIsNotEnough() {
         val check = VisitFeedbackRules.check("Inconstitucionalissimamente")
         assertFalse(check.isValid)
-        assertEquals("Use pelo menos 3 palavras para descrever a visita.", check.problem)
+        assertEquals("Escreva pelo menos 3 palavras", check.problem)
     }
 
     @Test
@@ -33,7 +34,7 @@ class VisitFeedbackRulesTest {
         assertFalse(VisitFeedbackRules.check("aaaaaaaaaaaaaaaaaaaa").isValid)
         val check = VisitFeedbackRules.check("aaaa aaaa aaaa aaaa aaaa")
         assertFalse(check.isValid)
-        assertEquals("Descreva a visita sem repetir a mesma letra.", check.problem)
+        assertEquals("Use palavras variadas", check.problem)
     }
 
     @Test
@@ -43,9 +44,16 @@ class VisitFeedbackRulesTest {
 
     @Test
     fun emptyTextAsksForEverything() {
-        assertEquals(
-            "Escreva pelo menos 20 letras ou números (faltam 20).",
-            VisitFeedbackRules.check("   ").problem
-        )
+        assertEquals("Faltam 15 caracteres", VisitFeedbackRules.check("   ").problem)
+    }
+
+    @Test
+    fun fifteenLettersIsTheMinimum() {
+        // 5 + 6 + 4 = 15 letras.
+        assertTrue(VisitFeedbackRules.check("Lojas fechou cedo").isValid)
+        // 4 + 6 + 4 = 14 letras.
+        val oneShort = VisitFeedbackRules.check("Loja fechou cedo")
+        assertEquals(1, oneShort.missingCharacters)
+        assertEquals("Falta 1 caractere", oneShort.problem)
     }
 }

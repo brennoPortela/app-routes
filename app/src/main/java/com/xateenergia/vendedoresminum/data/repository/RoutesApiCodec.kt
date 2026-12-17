@@ -1,6 +1,7 @@
 package com.xateenergia.vendedoresminum.data.repository
 
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
+import com.xateenergia.vendedoresminum.shared.route.RouteChunking
 
 /**
  * Partes puras da integração com a Routes API do Google (computeRoutes):
@@ -41,15 +42,7 @@ object RoutesApiCodec {
         require(points.size <= MAX_COORDINATES) {
             "O Google calcula até $MAX_COORDINATES pontos por rota. Reduza a seleção."
         }
-        if (points.size <= ESSENTIALS_MAX_POINTS) return listOf(points)
-        val chunks = mutableListOf<List<Coordinate>>()
-        var start = 0
-        while (start < points.lastIndex) {
-            val end = minOf(start + ESSENTIALS_MAX_POINTS - 1, points.lastIndex)
-            chunks += points.subList(start, end + 1)
-            start = end
-        }
-        return chunks
+        return RouteChunking.split(points, ESSENTIALS_MAX_POINTS)
     }
 
     /**

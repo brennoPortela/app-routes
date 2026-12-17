@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
-import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
+import com.xateenergia.vendedoresminum.shared.visit.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendance

@@ -1,17 +1,12 @@
 package com.xateenergia.vendedoresminum.utils
 
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
-import kotlin.math.asin
+import com.xateenergia.vendedoresminum.shared.geo.GeoDistance
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 object GeoUtils {
-    private const val EARTH_RADIUS_METERS = 6_371_000.0
-
     fun isValidLatitude(value: Double): Boolean = value in -90.0..90.0
 
     fun isValidLongitude(value: Double): Boolean = value in -180.0..180.0
@@ -20,17 +15,8 @@ object GeoUtils {
         return isValidLatitude(latitude) && isValidLongitude(longitude)
     }
 
-    fun haversineDistanceMeters(from: Coordinate, to: Coordinate): Double {
-        val latDistance = Math.toRadians(to.latitude - from.latitude)
-        val lonDistance = Math.toRadians(to.longitude - from.longitude)
-        val startLat = Math.toRadians(from.latitude)
-        val endLat = Math.toRadians(to.latitude)
-
-        val a = sin(latDistance / 2).pow(2.0) +
-            cos(startLat) * cos(endLat) * sin(lonDistance / 2).pow(2.0)
-        val c = 2 * asin(min(1.0, sqrt(a)))
-        return EARTH_RADIUS_METERS * c
-    }
+    fun haversineDistanceMeters(from: Coordinate, to: Coordinate): Double =
+        GeoDistance.haversineMeters(from, to)
 
     fun boundingBox(center: Coordinate, radiusKm: Double): BoundingBox {
         val radiusRatio = radiusKm / 6371.0
