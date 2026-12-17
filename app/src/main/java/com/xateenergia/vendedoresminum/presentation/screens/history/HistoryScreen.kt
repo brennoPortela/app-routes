@@ -31,8 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteStopSummary
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteSummary
+import com.xateenergia.vendedoresminum.domain.model.RouteHistoryStop
+import com.xateenergia.vendedoresminum.domain.model.RouteHistorySummary
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.EmptyState
 import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
@@ -91,7 +91,7 @@ internal fun HistoryContent(
     onUpdateRouteStatus: (routeId: String, isCompleted: Boolean, reason: String?) -> Unit,
     initialOpenRouteId: String? = null
 ) {
-    var selectedRouteForStatus by remember { mutableStateOf<FirebaseRouteSummary?>(null) }
+    var selectedRouteForStatus by remember { mutableStateOf<RouteHistorySummary?>(null) }
     var openRouteId by rememberSaveable { mutableStateOf(initialOpenRouteId) }
     var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -211,16 +211,16 @@ internal fun HistoryContent(
     }
 }
 
-private fun FirebaseRouteSummary.statusLabel(): StatusLabel =
+private fun RouteHistorySummary.statusLabel(): StatusLabel =
     RouteVocabulary.routeStatus(status, isCompleted, notCompletedReason)
 
-private fun FirebaseRouteStopSummary.hasOutcome(): Boolean =
+private fun RouteHistoryStop.hasOutcome(): Boolean =
     RouteVocabulary.stopStatus(visitStatus).let { it == RouteVocabulary.Visited || it == RouteVocabulary.NotVisited }
 
 @Composable
 private fun HistoryKpis(
-    routes: List<FirebaseRouteSummary>,
-    stopsByRouteId: Map<String, List<FirebaseRouteStopSummary>>,
+    routes: List<RouteHistorySummary>,
+    stopsByRouteId: Map<String, List<RouteHistoryStop>>,
     routeStatuses: Map<String, StatusLabel>,
     modifier: Modifier = Modifier
 ) {
@@ -263,9 +263,9 @@ private fun HistoryKpis(
 
 @Composable
 private fun HistoryRouteCard(
-    route: FirebaseRouteSummary,
+    route: RouteHistorySummary,
     status: StatusLabel,
-    stops: List<FirebaseRouteStopSummary>,
+    stops: List<RouteHistoryStop>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -302,9 +302,9 @@ private fun HistoryRouteCard(
 
 @Composable
 private fun RouteDetailSheet(
-    route: FirebaseRouteSummary,
+    route: RouteHistorySummary,
     status: StatusLabel,
-    stops: List<FirebaseRouteStopSummary>,
+    stops: List<RouteHistoryStop>,
     onDismiss: () -> Unit,
     onUpdateStatusClick: () -> Unit
 ) {
@@ -393,7 +393,7 @@ private fun RouteDetailSheet(
 }
 
 @Composable
-private fun StopFeedbackDetail(stop: FirebaseRouteStopSummary) {
+private fun StopFeedbackDetail(stop: RouteHistoryStop) {
     val hasDetail = stop.feedback != null || stop.feedbackAt != null ||
         (stop.feedbackLatitude != null && stop.feedbackLongitude != null)
     if (!hasDetail) {
@@ -416,7 +416,7 @@ private fun StopFeedbackDetail(stop: FirebaseRouteStopSummary) {
 
 @Composable
 private fun RouteStatusDialog(
-    route: FirebaseRouteSummary,
+    route: RouteHistorySummary,
     onDismiss: () -> Unit,
     onSaveStatus: (isCompleted: Boolean, reason: String?) -> Unit
 ) {

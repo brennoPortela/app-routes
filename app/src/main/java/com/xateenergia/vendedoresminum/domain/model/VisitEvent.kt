@@ -5,7 +5,7 @@ package com.xateenergia.vendedoresminum.domain.model
  * continua em plannedRouteStops, enquanto estes eventos servem para auditoria,
  * indicadores do backoffice e futura sincronizacao com o Odoo.
  */
-enum class VisitEventType(val firebaseValue: String) {
+enum class VisitEventType(val wireValue: String) {
     ROUTE_STARTED("route_started"),
     ROUTE_PROGRESS("route_progress"),
     STOP_ARRIVED("stop_arrived"),

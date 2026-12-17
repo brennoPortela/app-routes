@@ -11,7 +11,7 @@ O projeto segue MVVM em camadas:
 - `presentation`: telas Jetpack Compose, ViewModels, navegação e componentes reutilizáveis.
 - `utils`: normalização de cabeçalhos, formatação e cálculo geográfico.
 
-A lógica crítica funciona offline: clientes ficam no Room e a busca por proximidade usa bounding box + Haversine localmente. O Google Maps é usado para visualização; a chave fica em `local.properties`.
+A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Room e a busca por proximidade usa bounding box + Haversine localmente. Não há login nem Firebase: o app abre direto no Início e guarda tudo no aparelho até o backend (fleet-routes-service) ser conectado. A sessão é uma abstração local (`SessionProvider`).
 
 ## Funcionalidades implementadas
 
@@ -19,7 +19,7 @@ A lógica crítica funciona offline: clientes ficam no Room e a busca por proxim
 - Identificação flexível de cabeçalhos, mesmo com colunas fora de ordem.
 - Validação de latitude e longitude.
 - Persistência local com Room.
-- Tela de nova visita com origem por coordenadas, endereço, mapa, localização atual ou cliente existente.
+- Tela de nova visita com origem por coordenadas, mapa, localização atual ou cliente existente (sem busca por endereço nesta etapa).
 - Busca por raio configurável: 1, 2, 5, 10 e 20 km.
 - Filtros por segmento, cidade, estado, status, telefone e ativo.
 - Mapa com marcador do prospecto, marcadores dos clientes próximos e linha da sequência selecionada.
@@ -30,18 +30,16 @@ A lógica crítica funciona offline: clientes ficam no Room e a busca por proxim
 
 ## Como rodar
 
-1. Abra a pasta do projeto no Android Studio.
-2. Copie `local.properties.example` para `local.properties`.
-3. Preencha a chave:
+1. Abra a pasta do projeto no Android Studio (JDK 21).
+2. Copie `local.properties.example` para `local.properties` (fica fora do Git).
+3. Opcional: preencha `GOOGLE_MAPS_API_KEY`. Cada valor também pode vir de uma variável de ambiente com o mesmo nome.
+4. Rode `./gradlew :app:testDebugUnitTest :app:assembleDebug`.
 
-```properties
-MAPS_API_KEY=SUA_CHAVE_GOOGLE_MAPS
-```
+**Sem chave do Google** o app abre e funciona; só a navegação e o cálculo de rota pelo Google ficam indisponíveis. A chave do Maps/Navigation SDK fica embutida no APK (o SDK exige): a proteção real é restringi-la no Google Cloud pelo nome do pacote e pelo SHA-1 do certificado.
 
-4. Sincronize o Gradle.
-5. Rode o app em um dispositivo ou emulador Android com Google Play Services.
+**No GitHub Actions** o workflow `Build Android` roda os testes e publica como artefatos o APK de debug (`app-debug-apk`), as capturas de tela em 360 e 411 dp e o resultado dos testes. Com o secret `GOOGLE_MAPS_API_KEY` cadastrado, o APK sai com a chave.
 
-Sem a chave do Maps, o restante do app ainda representa a arquitetura e a lógica local, mas o mapa não carregará corretamente.
+**Travamentos no teste em campo** (não há Crashlytics): com o celular no cabo, `adb logcat -b crash`. No build de debug o último travamento também fica salvo no aparelho (`CrashLog`).
 
 ## Modelo de planilha
 

@@ -1,6 +1,7 @@
 package com.xateenergia.vendedoresminum
 
 import android.app.Application
+import com.xateenergia.vendedoresminum.utils.CrashLog
 import dagger.hilt.android.HiltAndroidApp
 
 /**
@@ -8,4 +9,9 @@ import dagger.hilt.android.HiltAndroidApp
  * SDK de mapa para iniciar aqui.
  */
 @HiltAndroidApp
-class SalesRouteApplication : Application()
+class SalesRouteApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        CrashLog.installIfDebuggable(this)
+    }
+}

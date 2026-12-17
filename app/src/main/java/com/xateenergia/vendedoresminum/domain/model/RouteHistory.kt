@@ -1,11 +1,10 @@
 package com.xateenergia.vendedoresminum.domain.model
 
 /**
- * Representa o historico remoto exibido ao vendedor. O Firebase e a fonte de
- * verdade: se uma rota for removida pelo backoffice, ela desaparece desta lista
- * em tempo real, sem depender do cache Room do aparelho.
+ * Rota exibida no historico do vendedor. Nesta etapa o historico vem das rotas
+ * guardadas no aparelho; o envio ao backend entra pela fila de sincronizacao.
  */
-data class FirebaseRouteSummary(
+data class RouteHistorySummary(
     val id: String,
     val name: String,
     val mainCustomerName: String?,
@@ -19,8 +18,8 @@ data class FirebaseRouteSummary(
     val durationSeconds: Double?
 )
 
-/** Dados de uma parada recebidos do Firebase para o historico da rota. */
-data class FirebaseRouteStopSummary(
+/** Dados de uma parada exibidos no historico da rota. */
+data class RouteHistoryStop(
     val routeId: String,
     val customerId: String?,
     val orderIndex: Int,

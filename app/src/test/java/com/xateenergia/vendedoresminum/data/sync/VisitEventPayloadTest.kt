@@ -1,4 +1,4 @@
-package com.xateenergia.vendedoresminum.data.repository
+package com.xateenergia.vendedoresminum.data.sync
 
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
@@ -70,7 +70,8 @@ class VisitEventPayloadTest {
             sellerUid = "seller-1",
             sellerName = "Vendedor",
             sellerEmail = "vendedor@minum.com.br",
-            sellerState = "MS"
+            sellerState = "MS",
+            createdAtMillis = 1_765_000_000_000L
         )
     }
 }

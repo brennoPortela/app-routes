@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -52,7 +49,6 @@ fun HomeScreen(
     onCustomersClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onHistoryClick: () -> Unit,
-    onLogoutClick: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -62,8 +58,7 @@ fun HomeScreen(
         onNewVisitClick = onNewVisitClick,
         onCustomersClick = onCustomersClick,
         onSettingsClick = onSettingsClick,
-        onHistoryClick = onHistoryClick,
-        onLogoutClick = onLogoutClick
+        onHistoryClick = onHistoryClick
     )
 }
 
@@ -75,17 +70,9 @@ internal fun HomeContent(
     onNewVisitClick: () -> Unit,
     onCustomersClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onHistoryClick: () -> Unit,
-    onLogoutClick: () -> Unit
+    onHistoryClick: () -> Unit
 ) {
-    AppScaffold(
-        title = "Início",
-        actions = {
-            IconButton(onClick = onLogoutClick) {
-                Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Sair")
-            }
-        }
-    ) { padding ->
+    AppScaffold(title = "Início") { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()

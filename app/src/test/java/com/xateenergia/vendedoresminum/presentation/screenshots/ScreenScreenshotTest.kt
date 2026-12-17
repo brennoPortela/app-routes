@@ -16,10 +16,6 @@ import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.presentation.components.LocalMinumInlineSheets
 import com.xateenergia.vendedoresminum.presentation.components.LocalMinumClock
-import com.xateenergia.vendedoresminum.presentation.screens.auth.AccessDeniedScreen
-import com.xateenergia.vendedoresminum.presentation.screens.auth.AuthStatus
-import com.xateenergia.vendedoresminum.presentation.screens.auth.AuthUiState
-import com.xateenergia.vendedoresminum.presentation.screens.auth.LoginScreen
 import com.xateenergia.vendedoresminum.presentation.screens.customer.CustomerDetailContent
 import com.xateenergia.vendedoresminum.presentation.screens.customer.CustomerDetailUiState
 import com.xateenergia.vendedoresminum.presentation.screens.customer.CustomerListContent
@@ -98,24 +94,6 @@ class ScreenScreenshotTest(private val width: Width) {
     fun splash() = shot("01_splash") { SplashScreen(onFinished = noop) }
 
     @Test
-    fun login() = shot("02_login") {
-        LoginScreen(
-            state = AuthUiState(status = AuthStatus.Unauthenticated),
-            onSignIn = { _, _ -> },
-            onPasswordReset = {},
-            onMessageShown = noop
-        )
-    }
-
-    @Test
-    fun accessDenied() = shot("03_acesso_negado") {
-        AccessDeniedScreen(
-            message = "Seu usuário não tem o perfil de vendedor. Fale com o administrador.",
-            onBackToLogin = noop
-        )
-    }
-
-    @Test
     fun home() = shot("04_inicio") {
         HomeContent(
             state = HomeUiState(
@@ -127,8 +105,7 @@ class ScreenScreenshotTest(private val width: Width) {
             onNewVisitClick = noop,
             onCustomersClick = noop,
             onSettingsClick = noop,
-            onHistoryClick = noop,
-            onLogoutClick = noop
+            onHistoryClick = noop
         )
     }
 
@@ -165,8 +142,6 @@ class ScreenScreenshotTest(private val width: Width) {
         MapPlaceholder {
             RouteBottomSheetContent(
                 state = VisitUiState(
-                    dailyRoutesCreated = 1,
-                    isRouteQuotaLoading = false,
                     origin = ScreenshotFixtures.origin,
                     originLabel = ScreenshotFixtures.customers[0].name,
                     radiusKm = 5.0,
@@ -187,8 +162,6 @@ class ScreenScreenshotTest(private val width: Width) {
                 onLatitudeChange = {},
                 onLongitudeChange = {},
                 onApplyCoordinate = noop,
-                onAddressChange = {},
-                onSearchAddress = noop,
                 onUseCurrentLocation = noop,
                 onPickCustomer = noop,
                 onRadiusChange = {},

@@ -617,8 +617,8 @@ private fun companyOf(customer: Customer): String =
         ?: "Empresa não informada"
 
 /*
- * Valores gravados no Firebase: mantidos sem acento para nao mudar o dado que o
- * backoffice ja le. OPTION_LABELS so altera o texto exibido.
+ * Valores gravados: mantidos sem acento para nao mudar o dado que o backoffice
+ * ja le. OPTION_LABELS so altera o texto exibido.
  */
 private val COMMERCIAL_OUTCOMES = listOf(
     "Interessado",

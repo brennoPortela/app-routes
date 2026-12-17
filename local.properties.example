@@ -1,8 +1,11 @@
 # Copie este arquivo para local.properties (que nao vai para o Git) e preencha.
+# Cada valor tambem pode vir de uma variavel de ambiente com o mesmo nome
+# (e assim que o GitHub Actions passa o secret GOOGLE_MAPS_API_KEY).
 
 # Chave do Google Cloud usada pelo calculo de rota, pelo mapa e pela navegacao.
 # Ative nela: Routes API, Maps SDK for Android e Navigation SDK (com faturamento).
-# O app compila com valor vazio, mas o mapa e a navegacao exigem uma chave valida.
+# Vazia: o app abre e funciona, sem navegacao nem calculo de rota pelo Google.
+# A chave fica embutida no APK: restrinja-a no Google Cloud por pacote e SHA-1.
 GOOGLE_MAPS_API_KEY=
 
 # Quem calcula a rota: google (padrao) ou simulado (linhas retas, sem chave).

@@ -2,9 +2,10 @@ name: Build KMP iOS (Dispositivo Físico)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
+  workflow_dispatch:
 
 jobs:
   build:

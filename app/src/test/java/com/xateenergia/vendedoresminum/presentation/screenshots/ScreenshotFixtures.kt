@@ -2,8 +2,8 @@ package com.xateenergia.vendedoresminum.presentation.screenshots
 
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteStopSummary
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteSummary
+import com.xateenergia.vendedoresminum.domain.model.RouteHistoryStop
+import com.xateenergia.vendedoresminum.domain.model.RouteHistorySummary
 import com.xateenergia.vendedoresminum.domain.model.NearbyCustomer
 import com.xateenergia.vendedoresminum.domain.model.RouteInstruction
 import com.xateenergia.vendedoresminum.domain.model.SharedRouteAssignment
@@ -13,7 +13,7 @@ import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 
 /**
  * Dados ficticios para as capturas de tela. Nomes, telefones e enderecos sao
- * inventados; nenhum dado vem do Firebase ou da carteira real.
+ * inventados; nenhum dado vem da carteira real.
  */
 internal object ScreenshotFixtures {
 
@@ -123,19 +123,19 @@ internal object ScreenshotFixtures {
     val sharedRoutes = listOf(routeInProgress, routeAssigned, routeCompleted)
 
     val historyRoutes = listOf(
-        FirebaseRouteSummary(
+        RouteHistorySummary(
             id = "h1", name = "Aldeota - manhã", mainCustomerName = "Padaria Pão Dourado",
             radiusKm = 5.0, createdAt = NOW_MILLIS - 86_400_000L, isCompleted = true,
             notCompletedReason = null, stopCount = 4, status = "completed",
             distanceMeters = 14_200.0, durationSeconds = 3_000.0
         ),
-        FirebaseRouteSummary(
+        RouteHistorySummary(
             id = "h2", name = "Meireles - tarde", mainCustomerName = "Mercadinho Boa Vista",
             radiusKm = 2.0, createdAt = NOW_MILLIS - 2 * 86_400_000L, isCompleted = false,
             notCompletedReason = "Chuva forte, clientes fechados", stopCount = 3, status = "not_completed",
             distanceMeters = 6_900.0, durationSeconds = 1_500.0
         ),
-        FirebaseRouteSummary(
+        RouteHistorySummary(
             id = "h3", name = "Dionísio Torres", mainCustomerName = "Oficina Dois Irmãos",
             radiusKm = 5.0, createdAt = NOW_MILLIS - 3 * 3_600_000L, isCompleted = false,
             notCompletedReason = null, stopCount = 3, status = "in_progress",
@@ -143,7 +143,7 @@ internal object ScreenshotFixtures {
         )
     )
 
-    val historyStops: Map<String, List<FirebaseRouteStopSummary>> = mapOf(
+    val historyStops: Map<String, List<RouteHistoryStop>> = mapOf(
         "h1" to listOf(
             historyStop("h1", 1, 0, "visited", "Cliente interessado, pediu simulação."),
             historyStop("h1", 2, 1, "visited", "Proposta entregue ao responsável."),
@@ -164,7 +164,7 @@ internal object ScreenshotFixtures {
 
     /** [order] comeca em 1, como o SavePlannedRouteUseCase grava. */
     private fun historyStop(routeId: String, order: Int, index: Int, status: String, feedback: String?) =
-        FirebaseRouteStopSummary(
+        RouteHistoryStop(
             routeId = routeId,
             customerId = customers[index].id.toString(),
             orderIndex = order,

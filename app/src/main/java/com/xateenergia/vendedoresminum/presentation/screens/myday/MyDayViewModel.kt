@@ -2,7 +2,7 @@ package com.xateenergia.vendedoresminum.presentation.screens.myday
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.xateenergia.vendedoresminum.data.repository.FirebaseSharedRouteRepository
+import com.xateenergia.vendedoresminum.data.repository.SharedRouteRepository
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.SharedRouteAssignment
 import com.xateenergia.vendedoresminum.domain.model.SharedRouteStop
@@ -17,15 +17,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /**
- * Concentra a agenda operacional do vendedor. A caixa privada de rotas no
- * Firebase continua sendo a fonte de verdade para rotas e retornos agendados.
+ * Concentra a agenda operacional do vendedor: as rotas atribuidas pelo
+ * backoffice, que chegam pelo backend quando ele estiver conectado.
  */
 @HiltViewModel
 class MyDayViewModel @Inject constructor(
-    firebaseSharedRouteRepository: FirebaseSharedRouteRepository
+    sharedRouteRepository: SharedRouteRepository
 ) : ViewModel() {
 
-    val state: StateFlow<MyDayUiState> = firebaseSharedRouteRepository.observeAssignedRoutes()
+    val state: StateFlow<MyDayUiState> = sharedRouteRepository.observeAssignedRoutes()
         .map { routes ->
             MyDayUiState(
                 routes = routes,

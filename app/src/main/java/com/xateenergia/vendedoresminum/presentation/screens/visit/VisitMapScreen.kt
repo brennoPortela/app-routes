@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -372,8 +371,6 @@ fun VisitMapScreen(
                     onLatitudeChange = viewModel::setManualLatitude,
                     onLongitudeChange = viewModel::setManualLongitude,
                     onApplyCoordinate = viewModel::applyManualCoordinate,
-                    onAddressChange = viewModel::setAddressQuery,
-                    onSearchAddress = viewModel::searchAddress,
                     onUseCurrentLocation = requestCurrentLocation,
                     onPickCustomer = { showCustomerPicker = true },
                     onRadiusChange = viewModel::setRadiusKm,
@@ -508,8 +505,6 @@ internal fun RouteBottomSheetContent(
     onLatitudeChange: (String) -> Unit,
     onLongitudeChange: (String) -> Unit,
     onApplyCoordinate: () -> Unit,
-    onAddressChange: (String) -> Unit,
-    onSearchAddress: () -> Unit,
     onUseCurrentLocation: () -> Unit,
     onPickCustomer: () -> Unit,
     onRadiusChange: (Double) -> Unit,
@@ -558,8 +553,6 @@ internal fun RouteBottomSheetContent(
                 onLatitudeChange = onLatitudeChange,
                 onLongitudeChange = onLongitudeChange,
                 onApplyCoordinate = onApplyCoordinate,
-                onAddressChange = onAddressChange,
-                onSearchAddress = onSearchAddress,
                 onUseCurrentLocation = onUseCurrentLocation,
                 onPickCustomer = onPickCustomer
             )
@@ -678,8 +671,6 @@ private fun ProspectPanel(
     onLatitudeChange: (String) -> Unit,
     onLongitudeChange: (String) -> Unit,
     onApplyCoordinate: () -> Unit,
-    onAddressChange: (String) -> Unit,
-    onSearchAddress: () -> Unit,
     onUseCurrentLocation: () -> Unit,
     onPickCustomer: () -> Unit
 ) {
@@ -719,39 +710,7 @@ private fun ProspectPanel(
             }
         }
 
-        PlannerFieldLabel("Buscar um endereço")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = state.addressQuery,
-                onValueChange = onAddressChange,
-                label = { Text("Endereço ou cidade") },
-                singleLine = true,
-                shape = RoundedCornerShape(MinumRadii.Control),
-                colors = MinumTextFieldDefaults.colors(),
-                modifier = Modifier.weight(1f)
-            )
-            if (state.isGeocoding) {
-                Box(modifier = Modifier.size(MinumSizes.TouchTarget), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(MinumSizes.IconControl),
-                        color = MinumColors.Primary,
-                        strokeWidth = MinumSizes.Border * 2
-                    )
-                }
-            } else {
-                MinumOutlineIconButton(
-                    icon = Icons.Default.Search,
-                    contentDescription = "Buscar endereço",
-                    onClick = onSearchAddress
-                )
-            }
-        }
-
-        PlannerFieldLabel("Ou use coordenadas")
+        PlannerFieldLabel("Coordenadas do ponto de partida")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
@@ -1386,8 +1345,6 @@ private fun ResultHeader(
     val routeDistance = state.roadRouteDistanceMeters
     val routeDuration = state.roadRouteDurationSeconds
     val selectedCount = state.selectedCustomerIds.size
-    val quotaReached = !state.isRouteQuotaLoading &&
-        state.dailyRoutesCreated >= state.dailyRouteLimit
     val overStopLimit = RouteVocabulary.isOverStopLimit(selectedCount)
 
     Column(
@@ -1432,23 +1389,6 @@ private fun ResultHeader(
             )
         }
 
-        if (quotaReached) {
-            MinumCallout(
-                tone = MinumCalloutTone.Danger,
-                text = "Limite diário de ${MinumFormat.integer(state.dailyRouteLimit)} rotas atingido."
-            )
-        } else {
-            Text(
-                text = if (state.isRouteQuotaLoading) {
-                    "Verificando seu limite diário de rotas..."
-                } else {
-                    "${MinumFormat.integer(state.dailyRoutesCreated)} de ${MinumFormat.integer(state.dailyRouteLimit)} rotas criadas hoje"
-                },
-                style = MinumTextStyles.Help,
-                color = MinumColors.TextSecondary
-            )
-        }
-
         MinumFilterRow(contentPadding = PaddingValues(MinumSpacing.None)) {
             MinumButton(
                 text = "Selecionar todos",
@@ -1476,15 +1416,10 @@ private fun ResultHeader(
         MinumButton(
             text = when {
                 state.isSaving -> "Salvando rota"
-                state.isRouteQuotaLoading -> "Verificando limite"
-                quotaReached -> "Limite diário atingido"
                 else -> "Salvar rota"
             },
             onClick = onSave,
-            enabled = selectedCount > 0 &&
-                !state.isSaving &&
-                !state.isRouteQuotaLoading &&
-                !quotaReached,
+            enabled = selectedCount > 0 && !state.isSaving,
             loading = state.isSaving,
             modifier = Modifier.fillMaxWidth()
         )

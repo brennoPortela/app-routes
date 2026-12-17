@@ -98,7 +98,7 @@ internal fun CustomerListContent(
             if (state.customers.isEmpty()) {
                 EmptyState(
                     title = "Nenhum cliente encontrado",
-                    message = "Aguarde a sincronização do Firebase ou ajuste sua busca.",
+                    message = "Carregue uma rota ou ajuste sua busca.",
                     modifier = Modifier.weight(1f)
                 )
             } else {

@@ -10,19 +10,19 @@ plugins {
     id("app.cash.paparazzi")
 }
 
-// O google-services.json fica fora do Git. Sem ele (no workflow do iOS, por
-// exemplo), o projeto raiz nao registra o plugin do Google Services e o :app
-// segue sem ele; com o arquivo, o build do app continua igual.
-if (file("google-services.json").exists()) {
-    apply(plugin = "com.google.gms.google-services")
-}
-
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) {
         file.inputStream().use(::load)
     }
 }
+
+// Configuracao local: primeiro o local.properties (maquina do desenvolvedor),
+// depois a variavel de ambiente (secret do GitHub Actions). Nada vai para o Git.
+fun localConfig(name: String, default: String = ""): String =
+    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: default
 
 android {
     namespace = "com.xateenergia.vendedoresminum"
@@ -36,18 +36,19 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Calculo de rota: google (padrao) ou simulado. A chave do Google
-        // vem do local.properties ate o backend definir como entrega-la.
-        val googleMapsApiKey = localProperties.getProperty("GOOGLE_MAPS_API_KEY", "")
-        resValue("string", "routes_provider", localProperties.getProperty("ROUTES_PROVIDER", "google"))
+        // Calculo de rota: google (padrao) ou simulado. A chave do Google vem do
+        // local.properties ou do secret GOOGLE_MAPS_API_KEY; vazia, o app abre
+        // sem navegacao pelo Google.
+        val googleMapsApiKey = localConfig("GOOGLE_MAPS_API_KEY")
+        resValue("string", "routes_provider", localConfig("ROUTES_PROVIDER", "google"))
         resValue("string", "google_maps_api_key", googleMapsApiKey)
         // O mapa e a navegacao (Navigation SDK) leem a chave do manifesto.
         manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
         // NAV_SIMULATE=true faz o carro andar sozinho pela rota (teste no emulador).
-        resValue("string", "navigation_simulate", localProperties.getProperty("NAV_SIMULATE", "false"))
+        resValue("string", "navigation_simulate", localConfig("NAV_SIMULATE", "false"))
         // Onde o vendedor e guiado: maps (padrao, abre o app Google Maps, sem custo)
         // ou app (dentro do app, pelo Navigation SDK, cobrado por destino).
-        resValue("string", "navigation_mode", localProperties.getProperty("NAV_MODE", "maps"))
+        resValue("string", "navigation_mode", localConfig("NAV_MODE", "maps"))
     }
 
     buildTypes {
@@ -148,13 +149,6 @@ dependencies {
     implementation("com.google.android.libraries.navigation:navigation:7.9.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
-
-    // ===== Firebase (APENAS UMA BOM) =====
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-database-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx") // se precisar
-    implementation("com.google.firebase:firebase-functions-ktx")
 
     // ===== Desugaring =====
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")

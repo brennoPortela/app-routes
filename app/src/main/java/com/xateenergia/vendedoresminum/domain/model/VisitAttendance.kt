@@ -33,15 +33,15 @@ data class VisitAttendance(
             status == VisitAttendanceStatus.AWAITING_FEEDBACK
 }
 
-enum class VisitAttendanceStatus(val firebaseValue: String) {
+enum class VisitAttendanceStatus(val wireValue: String) {
     IN_PROGRESS("in_progress"),
     AWAITING_FEEDBACK("awaiting_feedback"),
     VISITED("visited"),
     NOT_VISITED("not_visited");
 
     companion object {
-        fun fromFirebase(value: String?): VisitAttendanceStatus {
-            return values().firstOrNull { it.firebaseValue == value }
+        fun fromWire(value: String?): VisitAttendanceStatus {
+            return values().firstOrNull { it.wireValue == value }
                 ?: IN_PROGRESS
         }
     }

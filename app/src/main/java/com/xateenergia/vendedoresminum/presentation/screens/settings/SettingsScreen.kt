@@ -152,22 +152,22 @@ internal fun SettingsContent(
 
             SettingsCard(
                 title = "Sincronização",
-                help = "Informações operacionais compartilhadas com segurança."
+                help = "Onde ficam os dados desta versão do app."
             ) {
                 MinumCallout(
                     tone = MinumCalloutTone.Info,
-                    title = "Firebase em tempo real",
-                    text = "Clientes, rotas e feedbacks acompanham as alterações feitas no backoffice. " +
-                        "Ao excluir uma rota no backoffice, ela deixa de aparecer aqui automaticamente."
+                    title = "Dados guardados no aparelho",
+                    text = "Rotas, clientes e atendimentos ficam salvos neste celular e funcionam sem internet. " +
+                        "O envio ao backoffice será ligado quando o servidor estiver pronto."
                 )
             }
 
             SettingsCard(
                 title = "Armazenamento local",
-                help = "Use apenas quando precisar renovar o cache deste aparelho."
+                help = "Use apenas para recomeçar do zero neste aparelho."
             ) {
                 MinumButton(
-                    text = "Limpar cache deste aparelho",
+                    text = "Apagar dados deste aparelho",
                     onClick = { showConfirmClear = true },
                     variant = MinumButtonVariant.SoftDanger,
                     enabled = !state.isClearing,
@@ -176,7 +176,7 @@ internal fun SettingsContent(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Esta ação não exclui clientes, rotas ou feedbacks do Firebase.",
+                    text = "Apaga rotas, clientes e atendimentos guardados só neste celular.",
                     style = MinumTextStyles.Help,
                     color = MinumColors.TextSecondary
                 )
@@ -188,17 +188,17 @@ internal fun SettingsContent(
         AlertDialog(
             onDismissRequest = { showConfirmClear = false },
             containerColor = MinumColors.Surface,
-            title = { Text("Limpar cache local?", style = MinumTextStyles.SheetTitle) },
+            title = { Text("Apagar dados deste aparelho?", style = MinumTextStyles.SheetTitle) },
             text = {
                 Text(
-                    text = "Os dados salvos neste aparelho serão renovados. Clientes, rotas e feedbacks do Firebase continuarão protegidos.",
+                    text = "Rotas, clientes e atendimentos salvos neste celular serão apagados e não poderão ser recuperados.",
                     style = MinumTextStyles.Callout,
                     color = MinumColors.Text
                 )
             },
             confirmButton = {
                 MinumButton(
-                    text = "Limpar cache",
+                    text = "Apagar dados",
                     variant = MinumButtonVariant.Danger,
                     onClick = {
                         showConfirmClear = false
