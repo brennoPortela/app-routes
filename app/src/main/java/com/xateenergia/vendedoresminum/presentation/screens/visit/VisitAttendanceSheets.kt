@@ -1,40 +1,28 @@
 package com.xateenergia.vendedoresminum.presentation.screens.visit
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,32 +31,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
-import com.xateenergia.vendedoresminum.presentation.theme.MinumColorTokens
+import com.xateenergia.vendedoresminum.presentation.components.LocalMinumClock
+import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
+import com.xateenergia.vendedoresminum.presentation.components.MinumButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumButtonVariant
+import com.xateenergia.vendedoresminum.presentation.components.MinumCallout
+import com.xateenergia.vendedoresminum.presentation.components.MinumDetailSection
+import com.xateenergia.vendedoresminum.presentation.components.MinumFilterChip
+import com.xateenergia.vendedoresminum.presentation.components.MinumFilterRow
+import com.xateenergia.vendedoresminum.presentation.components.MinumMetricsGrid
+import com.xateenergia.vendedoresminum.presentation.components.MinumMissingValue
+import com.xateenergia.vendedoresminum.presentation.components.MinumSegmented
+import com.xateenergia.vendedoresminum.presentation.components.MinumStatusPill
+import com.xateenergia.vendedoresminum.presentation.components.MinumTextButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumTextFieldDefaults
+import com.xateenergia.vendedoresminum.presentation.theme.MinumCalloutTone
+import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumRadii
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSizes
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
+import com.xateenergia.vendedoresminum.presentation.vocabulary.RouteVocabulary
+import com.xateenergia.vendedoresminum.presentation.vocabulary.StatusLabel
 import com.xateenergia.vendedoresminum.utils.GeoUtils
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.delay
-import androidx.compose.material3.rememberDatePickerState
-
-private const val MINIMUM_ATTENDANCE_FEEDBACK_LENGTH = 20
 
 /**
  * Gaveta unificada do novo fluxo manual. Cada estado usa o mesmo cliente e o
  * mesmo registro de atendimento, evitando que um retorno apague a visita anterior.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VisitAttendanceSheet(
     mode: AttendancePanelMode,
@@ -123,7 +127,6 @@ fun VisitAttendanceSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PreCheckInSheet(
     customer: Customer,
@@ -136,47 +139,42 @@ private fun PreCheckInSheet(
     val todayCount = attendances.count { isToday(it.checkInAt) }
     val distance = currentLocation?.let { GeoUtils.haversineDistanceMeters(it, customer.coordinate) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        AttendanceSheetContent {
-            AttendanceIdentity(customer = customer, title = "Atendimento ao cliente")
-            VisitInfoCard(
-                icon = Icons.Default.LocationOn,
-                title = "Distancia atual",
-                value = distance?.let(::formatDistance) ?: "GPS indisponivel",
-                supporting = if (distance == null) "Ative a localizacao para validar o check-in." else "Medida em linha reta ate o cliente."
-            )
-            VisitInfoCard(
-                icon = Icons.Default.Timer,
-                title = "Atendimentos hoje",
-                value = if (todayCount == 1) "1 atendimento" else "$todayCount atendimentos",
-                supporting = if (todayCount == 0) "Nenhum check-in feito neste cliente hoje." else "Os atendimentos anteriores permanecem no historico."
-            )
-            if (!customer.phone.isNullOrBlank()) {
-                OutlinedButton(onClick = onCall, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Call, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Ligar para cliente")
-                }
+    MinumBottomSheet(
+        eyebrow = "Atendimento ao cliente",
+        title = customer.name,
+        subtitle = companyOf(customer),
+        onDismiss = onDismiss
+    ) {
+        AttendanceInfoPanel(
+            label = "Distância atual",
+            value = distance?.let(MinumFormat::distance) ?: "GPS indisponível",
+            help = if (distance == null) {
+                "Ative a localização para validar o check-in."
+            } else {
+                "Medida em linha reta até o cliente."
+            },
+            status = RouteVocabulary.proximity(distance)
+        )
+        AttendanceInfoPanel(
+            label = "Atendimentos hoje",
+            value = if (todayCount == 1) "1 atendimento" else "${MinumFormat.integer(todayCount)} atendimentos",
+            help = if (todayCount == 0) {
+                "Nenhum check-in feito neste cliente hoje."
+            } else {
+                "Os atendimentos anteriores permanecem no histórico."
             }
-            Button(
-                onClick = onStartCheckIn,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MinumColorTokens.Brand.Primary)
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Iniciar check-in")
-            }
-            Text(
-                text = "O horario e a posicao do GPS serao registrados no inicio do atendimento.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MinumColorTokens.Text.Secondary
-            )
-        }
+        )
+        AttendanceActions(
+            phone = customer.phone,
+            onCall = onCall,
+            primaryLabel = "Iniciar check-in",
+            primaryIcon = Icons.Default.CheckCircle,
+            onPrimary = onStartCheckIn,
+            note = "O horário e a posição do GPS serão registrados no início do atendimento."
+        )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun InProgressAttendanceSheet(
     customer: Customer,
@@ -185,80 +183,61 @@ private fun InProgressAttendanceSheet(
     onCheckout: () -> Unit,
     onCall: () -> Unit
 ) {
-    var now by remember(attendance.id) { mutableStateOf(System.currentTimeMillis()) }
+    val clock = LocalMinumClock.current
+    var now by remember(attendance.id) { mutableStateOf(clock()) }
     LaunchedEffect(attendance.id) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = clock()
             delay(1_000)
         }
     }
     val elapsedSeconds = ((now - attendance.checkInAt) / 1_000L).coerceAtLeast(0L)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        AttendanceSheetContent {
-            Text(
-                text = "Check-in em andamento",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MinumColorTokens.Brand.PrimaryDark
-            )
-            AttendanceIdentity(customer = customer)
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Subtle),
-                modifier = Modifier.fillMaxWidth()
+    MinumBottomSheet(
+        eyebrow = "Check-in em andamento",
+        title = customer.name,
+        subtitle = companyOf(customer),
+        onDismiss = onDismiss,
+        headerTrailing = { MinumStatusPill(RouteVocabulary.InVisit, small = true) }
+    ) {
+        AttendancePanel {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(
+                    imageVector = Icons.Default.Timer,
+                    contentDescription = null,
+                    tint = MinumColors.Primary,
+                    modifier = Modifier.size(MinumSizes.IconState)
+                )
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                    verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
                 ) {
-                    Icon(
-                        Icons.Default.Timer,
-                        contentDescription = null,
-                        tint = MinumColorTokens.Brand.Primary,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Text(
-                        text = formatDuration(elapsedSeconds),
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MinumColorTokens.Brand.PrimaryDark
-                    )
+                    Text("Tempo no cliente", style = MinumTextStyles.MetricLabel, color = MinumColors.TextSecondary)
+                    Text(formatElapsed(elapsedSeconds), style = MinumTextStyles.KpiCardValue, color = MinumColors.Dark)
                     Text(
                         text = "Desde ${formatHour(attendance.checkInAt)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MinumColorTokens.Text.Secondary
+                        style = MinumTextStyles.Help,
+                        color = MinumColors.TextSecondary
                     )
                 }
             }
-            GpsValidationCard(
-                distanceMeters = attendance.checkInDistanceToCustomerMeters,
-                accuracyMeters = attendance.checkInAccuracyMeters,
-                actionLabel = "no check-in"
-            )
-            if (!customer.phone.isNullOrBlank()) {
-                OutlinedButton(onClick = onCall, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Call, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Ligar para cliente")
-                }
-            }
-            Button(
-                onClick = onCheckout,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MinumColorTokens.Brand.PrimaryDark,
-                    contentColor = Color.White
-                )
-            ) {
-                Text("Fazer checkout")
-            }
-            Text(
-                text = "Ao fazer checkout, informe o resultado e o feedback deste atendimento.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MinumColorTokens.Text.Secondary
-            )
         }
+        GpsValidationPanel(
+            distanceMeters = attendance.checkInDistanceToCustomerMeters,
+            accuracyMeters = attendance.checkInAccuracyMeters,
+            actionLabel = "no check-in"
+        )
+        AttendanceActions(
+            phone = customer.phone,
+            onCall = onCall,
+            primaryLabel = "Fazer checkout",
+            onPrimary = onCheckout,
+            note = "Ao fazer checkout, informe o resultado e o feedback deste atendimento."
+        )
     }
 }
 
@@ -280,167 +259,184 @@ private fun CheckoutOutcomeSheet(
     var nextActionDueDate by remember(attendance.id) { mutableStateOf("") }
     var showReturnDatePicker by remember(attendance.id) { mutableStateOf(false) }
     val returnDatePickerState = rememberDatePickerState()
-    val feedbackLength = feedback.trim().length
-    val canSave = feedbackLength >= MINIMUM_ATTENDANCE_FEEDBACK_LENGTH && !isSaving
+    val feedbackCheck = VisitFeedbackRules.check(feedback)
+    val canSave = feedbackCheck.isValid && !isSaving
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        AttendanceSheetContent(scrollable = true) {
-            Text(
-                text = "Finalizar atendimento",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MinumColorTokens.Brand.PrimaryDark
-            )
-            AttendanceIdentity(customer = customer)
-            CheckoutSummary(attendance)
-            GpsValidationCard(
-                distanceMeters = attendance.checkOutDistanceToCustomerMeters,
-                accuracyMeters = attendance.checkOutAccuracyMeters,
-                actionLabel = "no checkout"
-            )
-            if (!customer.phone.isNullOrBlank()) {
-                TextButton(onClick = onCall, modifier = Modifier.align(Alignment.Start)) {
-                    Icon(Icons.Default.Call, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ligar para cliente")
-                }
-            }
-            Text("Qual foi o resultado?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = wasVisited,
-                    onClick = { wasVisited = true },
-                    label = { Text("Visitado") }
+    MinumBottomSheet(
+        eyebrow = "Finalizar atendimento",
+        title = customer.name,
+        subtitle = companyOf(customer),
+        onDismiss = onDismiss
+    ) {
+        MinumDetailSection(title = "Resumo do atendimento") {
+            MinumMetricsGrid(
+                items = listOf(
+                    "Check-in" to formatDateTime(attendance.checkInAt),
+                    "Checkout" to (attendance.checkOutAt?.let(::formatDateTime) ?: MinumMissingValue),
+                    "Permanência" to (attendance.visitDurationSeconds?.let(::formatElapsed) ?: MinumMissingValue)
                 )
-                FilterChip(
-                    selected = !wasVisited,
-                    onClick = { wasVisited = false },
-                    label = { Text("Nao visitado") }
-                )
-            }
-            OutlinedTextField(
-                value = feedback,
-                onValueChange = { feedback = it },
-                label = { Text(if (wasVisited) "Como foi a visita?" else "Por que nao foi possivel atender?") },
-                placeholder = { Text(if (wasVisited) "Descreva a conversa e o proximo passo..." else "Descreva o motivo do nao atendimento...") },
-                supportingText = { Text("$feedbackLength/$MINIMUM_ATTENDANCE_FEEDBACK_LENGTH caracteres minimos") },
-                isError = feedback.isNotBlank() && feedbackLength < MINIMUM_ATTENDANCE_FEEDBACK_LENGTH,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 6,
-                enabled = !isSaving
             )
+        }
+        GpsValidationPanel(
+            distanceMeters = attendance.checkOutDistanceToCustomerMeters,
+            accuracyMeters = attendance.checkOutAccuracyMeters,
+            actionLabel = "no checkout"
+        )
+        if (!customer.phone.isNullOrBlank()) {
+            MinumTextButton(text = "Ligar para cliente", onClick = onCall, icon = Icons.Default.Call)
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+            Text("Qual foi o resultado?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+            MinumSegmented(
+                options = listOf(true, false),
+                selected = wasVisited,
+                onSelect = { wasVisited = it },
+                label = { visited ->
+                    if (visited) RouteVocabulary.Visited.label else RouteVocabulary.NotVisited.label
+                },
+                enabled = !isSaving,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        OutlinedTextField(
+            value = feedback,
+            onValueChange = { feedback = it },
+            label = { Text(if (wasVisited) "Como foi a visita?" else "Por que não foi possível atender?") },
+            placeholder = {
+                Text(if (wasVisited) "Descreva a conversa e o próximo passo..." else "Descreva o motivo do não atendimento...")
+            },
+            supportingText = {
+                // Espaços e pontuação não contam; o aviso diz o que ainda falta.
+                Text(
+                    if (feedback.isBlank()) {
+                        "Mínimo de ${VisitFeedbackRules.MIN_CHARACTERS} letras ou números"
+                    } else {
+                        feedbackCheck.problem
+                            ?: "${feedbackCheck.characterCount} letras ou números"
+                    }
+                )
+            },
+            isError = feedback.isNotBlank() && !feedbackCheck.isValid,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 6,
+            enabled = !isSaving,
+            shape = RoundedCornerShape(MinumRadii.Control),
+            colors = MinumTextFieldDefaults.colors()
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
             Text(
                 text = if (wasVisited) "Resultado comercial (opcional)" else "Motivo padronizado (opcional)",
-                style = MaterialTheme.typography.labelLarge
+                style = MinumTextStyles.FieldLabel,
+                color = MinumColors.Text
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            MinumFilterRow(contentPadding = PaddingValues(MinumSpacing.None)) {
                 val options = if (wasVisited) COMMERCIAL_OUTCOMES else NOT_VISITED_REASONS
                 options.forEach { option ->
                     val selected = if (wasVisited) commercialOutcome == option else notVisitedReason == option
-                    FilterChip(
+                    MinumFilterChip(
+                        label = OPTION_LABELS[option] ?: option,
                         selected = selected,
                         onClick = {
+                            if (isSaving) return@MinumFilterChip
                             if (wasVisited) commercialOutcome = option else notVisitedReason = option
-                        },
-                        label = { Text(option) },
-                        enabled = !isSaving
+                        }
                     )
                 }
-            }
-            OutlinedTextField(
-                value = nextAction,
-                onValueChange = { value ->
-                    nextAction = value
-                    if (value.isBlank()) nextActionDueDate = ""
-                },
-                label = { Text("Proximo passo (opcional)") },
-                placeholder = { Text("Ex.: Enviar proposta comercial") },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !isSaving,
-                singleLine = true
-            )
-            OutlinedButton(
-                onClick = { showReturnDatePicker = true },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = nextAction.isNotBlank() && !isSaving
-            ) {
-                Icon(Icons.Default.CalendarToday, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Data de revisita (opcional)")
-                    Text(
-                        text = nextActionDueDate.takeIf { it.isNotBlank() } ?: "Selecionar no calendario",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MinumColorTokens.Text.Secondary
-                    )
-                }
-            }
-            if (nextAction.isBlank()) {
-                Text(
-                    text = "Informe o proximo passo para escolher a data de revisita.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MinumColorTokens.Text.Muted
-                )
-            }
-            Button(
-                onClick = {
-                    onSaveOutcome(
-                        wasVisited,
-                        feedback,
-                        notVisitedReason,
-                        commercialOutcome,
-                        nextAction,
-                        nextActionDueDate
-                    )
-                },
-                enabled = canSave,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MinumColorTokens.Brand.Primary)
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("Salvar atendimento")
             }
         }
+
+        OutlinedTextField(
+            value = nextAction,
+            onValueChange = { value ->
+                nextAction = value
+                if (value.isBlank()) nextActionDueDate = ""
+            },
+            label = { Text("Próximo passo (opcional)") },
+            placeholder = { Text("Ex.: Enviar proposta comercial") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isSaving,
+            singleLine = true,
+            shape = RoundedCornerShape(MinumRadii.Control),
+            colors = MinumTextFieldDefaults.colors()
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
+            MinumButton(
+                text = nextActionDueDate.takeIf { it.isNotBlank() }
+                    ?.let { "Revisita em ${MinumFormat.date(it)}" }
+                    ?: "Data de revisita (opcional)",
+                onClick = { showReturnDatePicker = true },
+                variant = MinumButtonVariant.Outline,
+                icon = Icons.Default.CalendarToday,
+                enabled = nextAction.isNotBlank() && !isSaving,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = if (nextAction.isBlank()) {
+                    "Informe o próximo passo para escolher a data de revisita."
+                } else {
+                    "Selecione a data no calendário."
+                },
+                style = MinumTextStyles.Help,
+                color = MinumColors.TextSecondary
+            )
+        }
+
+        MinumButton(
+            text = if (isSaving) "Salvando..." else "Salvar atendimento",
+            onClick = {
+                onSaveOutcome(
+                    wasVisited,
+                    feedback,
+                    notVisitedReason,
+                    commercialOutcome,
+                    nextAction,
+                    nextActionDueDate
+                )
+            },
+            enabled = canSave,
+            loading = isSaving,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 
     if (showReturnDatePicker) {
         DatePickerDialog(
             onDismissRequest = { showReturnDatePicker = false },
+            colors = DatePickerDefaults.colors(containerColor = MinumColors.Surface),
             confirmButton = {
-                TextButton(
+                MinumTextButton(
+                    text = "Confirmar",
                     onClick = {
                         returnDatePickerState.selectedDateMillis?.let { selectedMillis ->
                             nextActionDueDate = formatReturnDate(selectedMillis)
                         }
                         showReturnDatePicker = false
                     }
-                ) {
-                    Text("Confirmar")
-                }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showReturnDatePicker = false }) {
-                    Text("Cancelar")
-                }
+                MinumTextButton(text = "Cancelar", onClick = { showReturnDatePicker = false })
             }
         ) {
-            DatePicker(state = returnDatePickerState)
+            DatePicker(
+                state = returnDatePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = MinumColors.Surface,
+                    selectedDayContainerColor = MinumColors.Primary,
+                    selectedDayContentColor = MinumColors.OnPrimary,
+                    todayDateBorderColor = MinumColors.Primary,
+                    todayContentColor = MinumColors.SecondaryContent
+                )
+            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReturnListSheet(
     customer: Customer,
@@ -449,193 +445,181 @@ private fun ReturnListSheet(
     onNewCheckIn: () -> Unit,
     onCall: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        AttendanceSheetContent(scrollable = true) {
-            Text(
-                text = "Historico de atendimentos",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MinumColorTokens.Brand.PrimaryDark
+    MinumBottomSheet(
+        eyebrow = "Histórico de atendimentos",
+        title = customer.name,
+        subtitle = companyOf(customer),
+        onDismiss = onDismiss
+    ) {
+        if (attendances.isEmpty()) {
+            MinumCallout(
+                tone = MinumCalloutTone.Info,
+                text = "Nenhum atendimento registrado para este cliente nesta rota."
             )
-            AttendanceIdentity(customer = customer)
-            if (attendances.isEmpty()) {
-                Text(
-                    text = "Nenhum atendimento registrado para este cliente nesta rota.",
-                    color = MinumColorTokens.Text.Secondary
-                )
-            } else {
+        } else {
+            MinumDetailSection(title = "Atendimentos (${attendances.size})") {
                 attendances.sortedByDescending { it.checkInAt }.forEachIndexed { index, attendance ->
-                    PreviousAttendanceCard(attendance = attendance, number = attendances.size - index)
+                    PreviousAttendancePanel(attendance = attendance, number = attendances.size - index)
                 }
             }
-            if (!customer.phone.isNullOrBlank()) {
-                OutlinedButton(onClick = onCall, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Call, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Ligar para cliente")
-                }
-            }
-            Button(
-                onClick = onNewCheckIn,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MinumColorTokens.Brand.Primary)
-            ) {
-                Text("Novo check-in")
-            }
         }
-    }
-}
-
-@Composable
-private fun AttendanceSheetContent(
-    scrollable: Boolean = false,
-    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
-) {
-    val modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(max = 720.dp)
-        .padding(horizontal = 20.dp, vertical = 12.dp)
-    Column(
-        modifier = if (scrollable) modifier.verticalScroll(rememberScrollState()) else modifier,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
-}
-
-@Composable
-private fun AttendanceIdentity(customer: Customer, title: String? = null) {
-    title?.let {
-        Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MinumColorTokens.Brand.PrimaryDark)
-    }
-    Text(customer.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    val company = customer.clientName?.takeIf { it.isNotBlank() }
-        ?: customer.cnpjCpf?.takeIf { it.isNotBlank() }
-        ?: "Empresa nao informada"
-    Text(
-        text = company,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MinumColorTokens.Text.Secondary,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis
-    )
-}
-
-@Composable
-private fun VisitInfoCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    value: String,
-    supporting: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Subtle)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = MinumColorTokens.Brand.Primary)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, color = MinumColorTokens.Text.Secondary)
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MinumColorTokens.Text.Secondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun GpsValidationCard(distanceMeters: Double?, accuracyMeters: Float?, actionLabel: String) {
-    val isNear = distanceMeters != null && distanceMeters <= 150
-    val title = if (isNear) "GPS proximo do cliente" else "Validacao do GPS"
-    val supporting = buildString {
-        append("Distancia ")
-        append(distanceMeters?.let(::formatDistance) ?: "indisponivel")
-        append(" $actionLabel")
-        accuracyMeters?.let { append(" | precisao ±${it.toInt()} m") }
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isNear) MinumColorTokens.Surface.Subtle else MinumColorTokens.Surface.Default
+        AttendanceActions(
+            phone = customer.phone,
+            onCall = onCall,
+            primaryLabel = "Novo check-in",
+            onPrimary = onNewCheckIn
         )
+    }
+}
+
+/** Botoes de rodape das gavetas: ligar (contorno) e a acao principal. */
+@Composable
+private fun AttendanceActions(
+    phone: String?,
+    onCall: () -> Unit,
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    primaryIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    note: String? = null
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+        if (!phone.isNullOrBlank()) {
+            MinumButton(
+                text = "Ligar para cliente",
+                onClick = onCall,
+                variant = MinumButtonVariant.Outline,
+                icon = Icons.Default.Call,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        MinumButton(
+            text = primaryLabel,
+            onClick = onPrimary,
+            icon = primaryIcon,
+            modifier = Modifier.fillMaxWidth()
+        )
+        note?.let { Text(it, style = MinumTextStyles.Help, color = MinumColors.TextSecondary) }
+    }
+}
+
+/** Painel claro (`.mn-metric`) usado dentro das gavetas. */
+@Composable
+private fun AttendancePanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(MinumRadii.Metric),
+        color = MinumColors.TileBackground,
+        contentColor = MinumColors.Text
     ) {
+        Column(
+            modifier = Modifier.padding(MinumSpacing.Md),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs),
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun AttendanceInfoPanel(
+    label: String,
+    value: String,
+    help: String,
+    status: StatusLabel? = null
+) {
+    AttendancePanel {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
+            ) {
+                Text(label, style = MinumTextStyles.MetricLabel, color = MinumColors.TextSecondary)
+                Text(value, style = MinumTextStyles.MetricValue, color = MinumColors.Dark)
+            }
+            status?.let { MinumStatusPill(it, small = true) }
+        }
+        Text(help, style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+    }
+}
+
+/** Validacao do GPS com a mesma faixa de proximidade do backoffice. */
+@Composable
+private fun GpsValidationPanel(distanceMeters: Double?, accuracyMeters: Float?, actionLabel: String) {
+    val proximity = RouteVocabulary.proximity(distanceMeters)
+    val supporting = buildString {
+        append("Distância ")
+        append(distanceMeters?.let(MinumFormat::distance) ?: "indisponível")
+        append(" $actionLabel")
+        accuracyMeters?.let { append(" · precisão ±${MinumFormat.integer(it.toInt())} m") }
+    }
+    AttendanceInfoPanel(
+        label = "Validação do GPS",
+        value = proximity.label,
+        help = supporting,
+        status = proximity
+    )
+}
+
+@Composable
+private fun PreviousAttendancePanel(attendance: VisitAttendance, number: Int) {
+    AttendancePanel {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                Icons.Default.LocationOn,
-                contentDescription = null,
-                tint = if (isNear) MinumColorTokens.Brand.Primary else MinumColorTokens.Feedback.Warning
-            )
-            Column {
-                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MinumColorTokens.Text.Secondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CheckoutSummary(attendance: VisitAttendance) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Subtle)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text("Resumo do atendimento", style = MaterialTheme.typography.labelLarge, color = MinumColorTokens.Text.Secondary)
-            Text("Check-in: ${formatDateTime(attendance.checkInAt)}")
-            Text("Checkout: ${attendance.checkOutAt?.let(::formatDateTime) ?: "-"}")
             Text(
-                "Permanencia: ${attendance.visitDurationSeconds?.let(::formatDuration) ?: "-"}",
-                fontWeight = FontWeight.SemiBold,
-                color = MinumColorTokens.Brand.PrimaryDark
+                text = "Atendimento $number",
+                style = MinumTextStyles.RowName,
+                color = MinumColors.Text,
+                modifier = Modifier.weight(1f)
+            )
+            MinumStatusPill(status = attendanceStatus(attendance.status), small = true)
+        }
+        Text(
+            text = "Entrada: ${formatDateTime(attendance.checkInAt)} · Saída: " +
+                (attendance.checkOutAt?.let(::formatHour) ?: MinumMissingValue),
+            style = MinumTextStyles.RowSub,
+            color = MinumColors.TextSecondary
+        )
+        Text(
+            text = "Permanência: ${attendance.visitDurationSeconds?.let(::formatElapsed) ?: MinumMissingValue}",
+            style = MinumTextStyles.RowSub,
+            color = MinumColors.TextSecondary
+        )
+        attendance.feedback?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                text = it,
+                style = MinumTextStyles.Help,
+                color = MinumColors.Text,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
-@Composable
-private fun PreviousAttendanceCard(attendance: VisitAttendance, number: Int) {
-    val isVisited = attendance.status == VisitAttendanceStatus.VISITED
-    val statusLabel = when (attendance.status) {
-        VisitAttendanceStatus.VISITED -> "Visitado"
-        VisitAttendanceStatus.NOT_VISITED -> "Nao visitado"
-        VisitAttendanceStatus.IN_PROGRESS -> "Em atendimento"
-        VisitAttendanceStatus.AWAITING_FEEDBACK -> "Aguardando feedback"
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Default)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Atendimento $number", fontWeight = FontWeight.SemiBold)
-                Text(
-                    statusLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (isVisited) MinumColorTokens.Brand.Primary else MinumColorTokens.Feedback.Warning
-                )
-            }
-            Text("Entrada: ${formatDateTime(attendance.checkInAt)} | Saida: ${attendance.checkOutAt?.let(::formatHour) ?: "-"}", style = MaterialTheme.typography.bodySmall)
-            Text("Permanencia: ${attendance.visitDurationSeconds?.let(::formatDuration) ?: "-"}", style = MaterialTheme.typography.bodySmall)
-            attendance.feedback?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MinumColorTokens.Text.Secondary)
-            }
-        }
-    }
+private fun attendanceStatus(status: VisitAttendanceStatus): StatusLabel = when (status) {
+    VisitAttendanceStatus.VISITED -> RouteVocabulary.Visited
+    VisitAttendanceStatus.NOT_VISITED -> RouteVocabulary.NotVisited
+    VisitAttendanceStatus.IN_PROGRESS -> RouteVocabulary.InVisit
+    VisitAttendanceStatus.AWAITING_FEEDBACK -> RouteVocabulary.AwaitingFeedback
 }
 
+private fun companyOf(customer: Customer): String =
+    customer.clientName?.takeIf { it.isNotBlank() }
+        ?: customer.cnpjCpf?.takeIf { it.isNotBlank() }
+        ?: "Empresa não informada"
+
+/*
+ * Valores gravados: mantidos sem acento para nao mudar o dado que o backoffice
+ * ja le. OPTION_LABELS so altera o texto exibido.
+ */
 private val COMMERCIAL_OUTCOMES = listOf(
     "Interessado",
     "Proposta solicitada",
@@ -652,32 +636,35 @@ private val NOT_VISITED_REASONS = listOf(
     "Sem interesse"
 )
 
+private val OPTION_LABELS = mapOf(
+    "Em negociacao" to "Em negociação",
+    "Sem responsavel no local" to "Sem responsável no local",
+    "Endereco incorreto" to "Endereço incorreto"
+)
+
 private fun isToday(timestamp: Long): Boolean {
-    val formatter = SimpleDateFormat("yyyyMMdd", Locale("pt", "BR"))
+    val formatter = SimpleDateFormat("yyyyMMdd", MinumFormat.PtBr)
     return formatter.format(Date(timestamp)) == formatter.format(Date())
 }
 
 private fun formatDateTime(timestamp: Long): String =
-    SimpleDateFormat("dd/MM, HH:mm", Locale("pt", "BR")).format(Date(timestamp))
+    SimpleDateFormat("dd/MM/yyyy HH:mm", MinumFormat.PtBr).format(Date(timestamp))
 
 private fun formatHour(timestamp: Long): String =
-    SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(timestamp))
+    SimpleDateFormat("HH:mm", MinumFormat.PtBr).format(Date(timestamp))
 
 /** O DatePicker entrega meia-noite em UTC; mantemos a data sem deslocamento de fuso. */
 private fun formatReturnDate(selectedMillis: Long): String =
     Instant.ofEpochMilli(selectedMillis).atZone(ZoneOffset.UTC).toLocalDate().toString()
 
-private fun formatDuration(seconds: Long): String {
+/** Cronometro do atendimento: inclui segundos abaixo de 1 minuto. */
+private fun formatElapsed(seconds: Long): String {
     val hours = seconds / 3_600
     val minutes = (seconds % 3_600) / 60
     val remainingSeconds = seconds % 60
     return when {
-        hours > 0 -> "%dh %02dmin".format(hours, minutes)
-        minutes > 0 -> "%d min".format(minutes)
-        else -> "%d s".format(remainingSeconds)
+        hours > 0 -> "${hours}h ${minutes.toString().padStart(2, '0')} min"
+        minutes > 0 -> "$minutes min"
+        else -> "$remainingSeconds s"
     }
-}
-
-private fun formatDistance(meters: Double): String {
-    return if (meters < 1_000) "${meters.toInt()} m" else "%.1f km".format(Locale("pt", "BR"), meters / 1_000)
 }

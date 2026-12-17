@@ -10,17 +10,12 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.Priority
 import com.xateenergia.vendedoresminum.data.repository.CustomerRepository
-import com.xateenergia.vendedoresminum.data.repository.DAILY_ROUTE_CREATION_LIMIT
-import com.xateenergia.vendedoresminum.data.repository.DailyRouteLimitReachedException
-import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteQuotaRepository
-import com.xateenergia.vendedoresminum.data.repository.FirebaseRouteTelemetryRepository
-import com.xateenergia.vendedoresminum.data.repository.FirebaseSharedRouteRepository
-import com.xateenergia.vendedoresminum.data.repository.FirebaseVisitAttendanceRepository
-import com.xateenergia.vendedoresminum.data.repository.MapboxDirectionsRepository
 import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
+import com.xateenergia.vendedoresminum.data.repository.SharedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.domain.model.CustomerFilters
@@ -29,7 +24,7 @@ import com.xateenergia.vendedoresminum.domain.model.RouteInstruction
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendance
 import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.domain.usecase.FindNearbyCustomersUseCase
-import com.xateenergia.vendedoresminum.domain.usecase.GeocodeAddressUseCase
+import com.xateenergia.vendedoresminum.domain.repository.DirectionsRepository
 import com.xateenergia.vendedoresminum.domain.usecase.OptimizeVisitOrderUseCase
 import com.xateenergia.vendedoresminum.domain.usecase.SavePlannedRouteUseCase
 import com.xateenergia.vendedoresminum.utils.GeoUtils
@@ -53,15 +48,11 @@ class VisitPlanningViewModel @Inject constructor(
     private val findNearbyCustomersUseCase: FindNearbyCustomersUseCase,
     private val optimizeVisitOrderUseCase: OptimizeVisitOrderUseCase,
     private val savePlannedRouteUseCase: SavePlannedRouteUseCase,
-    private val geocodeAddressUseCase: GeocodeAddressUseCase,
-    private val mapboxDirectionsRepository: MapboxDirectionsRepository,
+    private val directionsRepository: DirectionsRepository,
     private val customerRepository: CustomerRepository,
     private val plannedRouteRepository: PlannedRouteRepository,
-    private val firebaseSharedRouteRepository: FirebaseSharedRouteRepository,
-    private val firebaseRouteQuotaRepository: FirebaseRouteQuotaRepository,
-    private val firebaseRouteTelemetryRepository: FirebaseRouteTelemetryRepository,
+    private val sharedRouteRepository: SharedRouteRepository,
     private val visitAttendanceRepository: VisitAttendanceRepository,
-    private val firebaseVisitAttendanceRepository: FirebaseVisitAttendanceRepository,
     private val settingsRepository: SettingsRepository,
     private val fusedLocationProviderClient: FusedLocationProviderClient
 ) : ViewModel() {
@@ -78,7 +69,6 @@ class VisitPlanningViewModel @Inject constructor(
     private var routeTelemetrySession: RouteTelemetrySession? = null
 
     init {
-        loadDailyRouteQuota()
         viewModelScope.launch {
             val defaultRadius = settingsRepository.defaultRadiusKm.first()
             val onlyActive = settingsRepository.onlyActiveByDefault.first()
@@ -120,10 +110,6 @@ class VisitPlanningViewModel @Inject constructor(
         _state.update { it.copy(manualLongitude = value) }
     }
 
-    fun setAddressQuery(value: String) {
-        _state.update { it.copy(addressQuery = value) }
-    }
-
     fun setCustomerSearchQuery(value: String) {
         customerQuery.value = value
         _state.update { it.copy(customerSearchQuery = value) }
@@ -137,34 +123,6 @@ class VisitPlanningViewModel @Inject constructor(
             return
         }
         setOrigin(Coordinate(latitude, longitude), "Prospecto manual")
-    }
-
-    fun searchAddress() {
-        val query = _state.value.addressQuery.trim()
-        if (query.isBlank()) {
-            showMessage("Digite um endereço para buscar.")
-            return
-        }
-        viewModelScope.launch {
-            _state.update { it.copy(isGeocoding = true, message = null) }
-            runCatching {
-                geocodeAddressUseCase(query)
-            }.onSuccess { coordinate ->
-                if (coordinate == null) {
-                    _state.update { it.copy(isGeocoding = false, message = "Endereço não encontrado.") }
-                } else {
-                    _state.update { it.copy(isGeocoding = false) }
-                    setOrigin(coordinate, query)
-                }
-            }.onFailure { throwable ->
-                _state.update {
-                    it.copy(
-                        isGeocoding = false,
-                        message = throwable.message ?: "Falha ao buscar endereço."
-                    )
-                }
-            }
-        }
     }
 
     fun selectCustomerAsOrigin(customer: Customer) {
@@ -312,14 +270,6 @@ class VisitPlanningViewModel @Inject constructor(
             showMessage("Esta rota foi atribuida pelo administrador e nao precisa ser salva novamente.")
             return
         }
-        if (current.isRouteQuotaLoading) {
-            showMessage("Aguarde a verificacao do limite diario de rotas.")
-            return
-        }
-        if (current.dailyRoutesCreated >= current.dailyRouteLimit) {
-            showMessage("Limite diario de ${current.dailyRouteLimit} rotas atingido. Tente novamente amanha.")
-            return
-        }
         val origin = current.origin
         if (origin == null) {
             showMessage("Defina o prospecto principal antes de salvar.")
@@ -335,12 +285,7 @@ class VisitPlanningViewModel @Inject constructor(
 
         viewModelScope.launch {
             _state.update { it.copy(isSaving = true, message = null) }
-            var reservationCreated = false
             try {
-                val quota = firebaseRouteQuotaRepository.reserveRouteCreation()
-                reservationCreated = true
-                _state.update { it.copy(dailyRoutesCreated = quota.used, dailyRouteLimit = quota.limit) }
-
                 val routeId = savePlannedRouteUseCase(
                     name = "Rota ${System.currentTimeMillis()}",
                     mainCustomerName = current.originLabel,
@@ -370,16 +315,6 @@ class VisitPlanningViewModel @Inject constructor(
                 }
                 markNavigationStarted()
             } catch (throwable: Throwable) {
-                if (reservationCreated) {
-                    runCatching { firebaseRouteQuotaRepository.releaseRouteCreation() }
-                        .getOrNull()
-                        ?.let { quota ->
-                            _state.update { it.copy(dailyRoutesCreated = quota.used, dailyRouteLimit = quota.limit) }
-                        }
-                }
-                if (throwable is DailyRouteLimitReachedException) {
-                    loadDailyRouteQuota()
-                }
                 _state.update {
                     it.copy(
                         isSaving = false,
@@ -404,7 +339,7 @@ class VisitPlanningViewModel @Inject constructor(
 
         viewModelScope.launch {
             _state.update { it.copy(isRouteLoading = true, message = null) }
-            runCatching { firebaseSharedRouteRepository.getAssignedRoute(routeId) }
+            runCatching { sharedRouteRepository.getAssignedRoute(routeId) }
                 .onSuccess { assignment ->
                     if (assignment == null || assignment.stops.isEmpty()) {
                         _state.update {
@@ -604,7 +539,7 @@ class VisitPlanningViewModel @Inject constructor(
             }
             return
         }
-        if (routeCoordinates.size > 25) {
+        if (routeCoordinates.size > directionsRepository.maxCoordinates) {
             _state.update {
                 it.copy(
                     roadRoutePoints = emptyList(),
@@ -614,7 +549,8 @@ class VisitPlanningViewModel @Inject constructor(
                     isNavigationActive = false,
                     navigationWaypoints = emptyList(),
                     isRouteLoading = false,
-                    message = "O Mapbox calcula ate 25 pontos por rota. Selecione no maximo 24 clientes."
+                    message = "O ${directionsRepository.providerName} calcula ate ${directionsRepository.maxCoordinates} pontos por rota. " +
+                        "Selecione no maximo ${directionsRepository.maxCoordinates - 1} clientes."
                 )
             }
             return
@@ -623,7 +559,7 @@ class VisitPlanningViewModel @Inject constructor(
         roadRouteJob = viewModelScope.launch {
             _state.update { it.copy(isRouteLoading = true, message = null) }
             runCatching {
-                mapboxDirectionsRepository.getDrivingRoute(routeCoordinates)
+                directionsRepository.getDrivingRoute(routeCoordinates)
             }.onSuccess { roadRoute ->
                 _state.update {
                     it.copy(
@@ -681,7 +617,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
 
@@ -726,7 +662,7 @@ class VisitPlanningViewModel @Inject constructor(
         if (!current.isNavigationActive) return
         val activeAttendance = current.activeAttendance
         if (activeAttendance?.isOpen == true) {
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de trocar de parada.")
+            showMessage(activeAttendance.pendingStepMessage("trocar de parada"))
             return
         }
         val target = current.optimizedStops.firstOrNull { it.customer.id == customerId } ?: return
@@ -767,7 +703,7 @@ class VisitPlanningViewModel @Inject constructor(
                     attendancePanelMode = activeAttendance.toPanelMode()
                 )
             }
-            showMessage("Finalize o checkout de ${activeAttendance.customerName} antes de encerrar a rota.")
+            showMessage(activeAttendance.pendingStepMessage("encerrar a rota"))
             return
         }
 
@@ -811,16 +747,9 @@ class VisitPlanningViewModel @Inject constructor(
                 )
             }
             runCatching {
-                if (sharedRouteId != null) {
-                    if (isCompleted) {
-                        firebaseSharedRouteRepository.completeRoute(sharedRouteId)
-                    } else {
-                        firebaseSharedRouteRepository.markRouteNotCompleted(
-                            routeId = sharedRouteId,
-                            reason = requireNotNull(reason)
-                        )
-                    }
-                } else {
+                // Rotas atribuidas pelo backoffice so existem com o backend; sem ele
+                // o status vale para a rota guardada no aparelho.
+                if (sharedRouteId == null) {
                     plannedRouteRepository.updateRouteNavigationStatus(
                         routeId = requireNotNull(localRouteId),
                         status = if (isCompleted) "completed" else "not_completed",
@@ -881,7 +810,7 @@ class VisitPlanningViewModel @Inject constructor(
                         attendancePanelMode = active.toPanelMode()
                     )
                 }
-                showMessage("Existe um atendimento em andamento para ${active.customerName}. Faca o checkout antes de iniciar outro.")
+                showMessage(active.pendingStepMessage("iniciar outro atendimento"))
             }
 
             active != null -> {
@@ -967,18 +896,6 @@ class VisitPlanningViewModel @Inject constructor(
                     message = null
                 )
             }
-            runCatching {
-                firebaseVisitAttendanceRepository.start(
-                    attendance = attendance,
-                    customer = customer,
-                    mirrorToSharedRoute = current.activeSharedRouteId != null
-                )
-            }.onFailure { throwable ->
-                showMessage(
-                    throwable.message
-                        ?: "Check-in salvo no aparelho. A sincronizacao com o Firebase sera tentada no checkout."
-                )
-            }
         }
     }
 
@@ -1026,18 +943,6 @@ class VisitPlanningViewModel @Inject constructor(
                     attendancePanelMode = AttendancePanelMode.POST_CHECK_OUT
                 )
             }
-            runCatching {
-                firebaseVisitAttendanceRepository.recordCheckout(
-                    attendance = checkedOut,
-                    customer = customer,
-                    mirrorToSharedRoute = current.activeSharedRouteId != null
-                )
-            }.onFailure { throwable ->
-                showMessage(
-                    throwable.message
-                        ?: "Checkout preservado no aparelho. Salve o resultado para concluir a sincronizacao."
-                )
-            }
         }
     }
 
@@ -1053,6 +958,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val active = current.activeAttendance
         val normalizedFeedback = feedback.trim()
+        val feedbackProblem = VisitFeedbackRules.check(normalizedFeedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1065,9 +971,7 @@ class VisitPlanningViewModel @Inject constructor(
             active.status != VisitAttendanceStatus.AWAITING_FEEDBACK -> {
                 showMessage("Faca o checkout antes de informar o resultado da visita.")
             }
-            normalizedFeedback.length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1087,11 +991,6 @@ class VisitPlanningViewModel @Inject constructor(
                 viewModelScope.launch {
                     _state.update { it.copy(isSavingAttendance = true, message = null) }
                     runCatching {
-                        firebaseVisitAttendanceRepository.complete(
-                            attendance = completed,
-                            customer = customer,
-                            mirrorToSharedRoute = current.activeSharedRouteId != null
-                        )
                         visitAttendanceRepository.save(completed)
                     }.onSuccess {
                         _state.update { state ->
@@ -1100,7 +999,7 @@ class VisitPlanningViewModel @Inject constructor(
                                 attendanceCustomerId = customer.id,
                                 attendancePanelMode = AttendancePanelMode.RETURN_LIST,
                                 isSavingAttendance = false,
-                                stopVisitStatuses = state.stopVisitStatuses + (customer.id to completed.status.firebaseValue),
+                                stopVisitStatuses = state.stopVisitStatuses + (customer.id to completed.status.wireValue),
                                 message = "Atendimento de ${customer.name} salvo."
                             ).advanceNavigationAfterAttendance(customer.id)
                         }
@@ -1129,6 +1028,7 @@ class VisitPlanningViewModel @Inject constructor(
         val current = _state.value
         val routeId = current.activeRouteId
         val location = current.currentLocation
+        val feedbackProblem = VisitFeedbackRules.check(feedback).problem
         val normalizedNextAction = nextAction.trim().takeIf { it.isNotBlank() }
         val normalizedNextActionDate = nextActionDueDate.trim().takeIf { it.isNotBlank() }
         val normalizedNotVisitedReason = notVisitedReason?.trim()?.takeIf { it.isNotBlank() }
@@ -1139,9 +1039,7 @@ class VisitPlanningViewModel @Inject constructor(
                 showMessage("Salve a rota antes de registrar uma visita.")
             }
             location == null -> showMessage("Aguardando sua localizacao. Ative o GPS e tente novamente.")
-            feedback.trim().length < MINIMUM_FEEDBACK_LENGTH -> {
-                showMessage("O feedback precisa ter pelo menos $MINIMUM_FEEDBACK_LENGTH caracteres.")
-            }
+            feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
                 showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
             }
@@ -1152,38 +1050,14 @@ class VisitPlanningViewModel @Inject constructor(
                 viewModelScope.launch {
                     _state.update { it.copy(isSavingStopFeedback = true, message = null) }
                     val sharedRouteId = current.activeSharedRouteId
-                    val distanceToCustomerMeters = GeoUtils.haversineDistanceMeters(location, customer.coordinate)
                     runCatching {
-                        if (sharedRouteId != null) {
-                            val stopId = current.sharedStopIds[customer.id]
-                                ?: error("Parada compartilhada nao encontrada.")
-                            firebaseSharedRouteRepository.saveStopFeedback(
-                                routeId = sharedRouteId,
-                                stopId = stopId,
-                                customer = customer,
-                                wasVisited = wasVisited,
-                                feedback = feedback.trim(),
-                                location = location,
-                                locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                                distanceToCustomerMeters = distanceToCustomerMeters,
-                                notVisitedReason = normalizedNotVisitedReason,
-                                commercialOutcome = normalizedCommercialOutcome,
-                                nextAction = normalizedNextAction,
-                                nextActionDueDate = normalizedNextActionDate
-                            )
-                        } else {
+                        if (sharedRouteId == null) {
                             plannedRouteRepository.saveStopFeedback(
                                 routeId = requireNotNull(routeId),
                                 customer = customer,
                                 wasVisited = wasVisited,
                                 feedback = feedback.trim(),
-                                location = location,
-                                locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                                distanceToCustomerMeters = distanceToCustomerMeters,
-                                notVisitedReason = normalizedNotVisitedReason,
-                                commercialOutcome = normalizedCommercialOutcome,
-                                nextAction = normalizedNextAction,
-                                nextActionDueDate = normalizedNextActionDate
+                                location = location
                             )
                         }
                     }.onSuccess {
@@ -1213,38 +1087,9 @@ class VisitPlanningViewModel @Inject constructor(
     /** O check-in acontece no toque "Sim, visitei" e nao cria uma etapa extra na UI. */
     fun recordStopCheckIn(customer: Customer) {
         val current = _state.value
-        val location = current.currentLocation
-        if (customer.id in current.checkedInCustomerIds || location == null) return
+        if (customer.id in current.checkedInCustomerIds || current.currentLocation == null) return
         if (current.activeRouteId == null && current.activeSharedRouteId == null) return
-
-        viewModelScope.launch {
-            val distanceToCustomerMeters = GeoUtils.haversineDistanceMeters(location, customer.coordinate)
-            runCatching {
-                val sharedRouteId = current.activeSharedRouteId
-                if (sharedRouteId != null) {
-                    val stopId = current.sharedStopIds[customer.id]
-                        ?: error("Parada compartilhada nao encontrada.")
-                    firebaseSharedRouteRepository.recordStopCheckIn(
-                        routeId = sharedRouteId,
-                        stopId = stopId,
-                        customer = customer,
-                        location = location,
-                        locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                        distanceToCustomerMeters = distanceToCustomerMeters
-                    )
-                } else {
-                    plannedRouteRepository.recordStopCheckIn(
-                        routeId = requireNotNull(current.activeRouteId),
-                        customer = customer,
-                        location = location,
-                        locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                        distanceToCustomerMeters = distanceToCustomerMeters
-                    )
-                }
-            }.onSuccess {
-                _state.update { it.copy(checkedInCustomerIds = it.checkedInCustomerIds + customer.id) }
-            }
-        }
+        _state.update { it.copy(checkedInCustomerIds = it.checkedInCustomerIds + customer.id) }
     }
 
     fun consumeSavedFeedbackCustomer() {
@@ -1257,30 +1102,6 @@ class VisitPlanningViewModel @Inject constructor(
 
     private fun showMessage(message: String) {
         _state.update { it.copy(message = message) }
-    }
-
-    private fun loadDailyRouteQuota() {
-        viewModelScope.launch {
-            _state.update { it.copy(isRouteQuotaLoading = true) }
-            runCatching { firebaseRouteQuotaRepository.getTodayQuota() }
-                .onSuccess { quota ->
-                    _state.update {
-                        it.copy(
-                            dailyRoutesCreated = quota.used,
-                            dailyRouteLimit = quota.limit,
-                            isRouteQuotaLoading = false
-                        )
-                    }
-                }
-                .onFailure { throwable ->
-                    _state.update {
-                        it.copy(
-                            isRouteQuotaLoading = false,
-                            message = throwable.message ?: "Nao foi possivel verificar o limite diario de rotas."
-                        )
-                    }
-                }
-        }
     }
 
     private fun updateCurrentLocation(location: Location) {
@@ -1307,13 +1128,9 @@ class VisitPlanningViewModel @Inject constructor(
         val sharedRouteId = _state.value.activeSharedRouteId
         val localRouteId = _state.value.activeRouteId
         viewModelScope.launch {
-            // A navegacao local nao pode ser interrompida por uma indisponibilidade
-            // momentanea das regras, rede ou do Firebase. O status sera sincronizado
-            // novamente nas proximas atualizacoes da rota.
+            // A navegacao nao pode ser interrompida por uma falha ao gravar o status.
             runCatching {
-                if (sharedRouteId != null) {
-                    firebaseSharedRouteRepository.markNavigationStarted(sharedRouteId)
-                } else if (localRouteId != null) {
+                if (sharedRouteId == null && localRouteId != null) {
                     plannedRouteRepository.updateRouteNavigationStatus(localRouteId, "em andamento")
                 }
             }.onFailure { throwable ->
@@ -1346,22 +1163,7 @@ class VisitPlanningViewModel @Inject constructor(
         )
         routeTelemetrySession = session
 
-        viewModelScope.launch {
-            runCatching {
-                firebaseRouteTelemetryRepository.startSession(
-                    routeId = session.routeId,
-                    routeName = session.routeName,
-                    location = location,
-                    locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                    plannedDistanceMeters = session.plannedDistanceMeters,
-                    plannedDurationSeconds = session.plannedDurationSeconds,
-                    stopCount = current.optimizedStops.size,
-                    startedAtClient = session.startedAtMillis
-                )
-            }.onFailure { throwable ->
-                showMessage(throwable.message ?: "Nao foi possivel iniciar o registro da rota.")
-            }
-        }
+        // O resumo da rota vai ao backend pela fila de sincronizacao (PR 03).
     }
 
     /**
@@ -1411,63 +1213,13 @@ class VisitPlanningViewModel @Inject constructor(
 
         session.lastPersistedAtMillis = now
         session.lastPersistedDistanceMeters = session.actualDistanceMeters
-        val elapsedSeconds = ((now - session.startedAtMillis) / 1_000L).coerceAtLeast(0L)
-        viewModelScope.launch {
-            runCatching {
-                firebaseRouteTelemetryRepository.recordProgress(
-                    routeId = session.routeId,
-                    routeName = session.routeName,
-                    location = location,
-                    locationAccuracyMeters = accuracyMeters,
-                    actualDistanceMeters = session.actualDistanceMeters,
-                    actualDurationSeconds = elapsedSeconds,
-                    movingDurationSeconds = session.movingDurationSeconds,
-                    stoppedDurationSeconds = session.stoppedDurationSeconds,
-                    locationSampleCount = session.locationSampleCount,
-                    capturedAtClient = now
-                )
-            }
-        }
-    }
-
-    private fun finishRouteTelemetrySession(
-        session: RouteTelemetrySession,
-        current: VisitUiState
-    ) {
-        val now = System.currentTimeMillis()
-        val completedStops = current.completedStopCount()
-        val completionPercent = if (current.optimizedStops.isEmpty()) {
-            0
-        } else {
-            (completedStops * 100 / current.optimizedStops.size).coerceIn(0, 100)
-        }
-
-        viewModelScope.launch {
-            runCatching {
-                firebaseRouteTelemetryRepository.finishSession(
-                    routeId = session.routeId,
-                    routeName = session.routeName,
-                    location = current.currentLocation,
-                    locationAccuracyMeters = current.currentLocationAccuracyMeters,
-                    actualDistanceMeters = session.actualDistanceMeters,
-                    actualDurationSeconds = ((now - session.startedAtMillis) / 1_000L).coerceAtLeast(0L),
-                    movingDurationSeconds = session.movingDurationSeconds,
-                    stoppedDurationSeconds = session.stoppedDurationSeconds,
-                    locationSampleCount = session.locationSampleCount,
-                    completionPercent = completionPercent,
-                    finishedAtClient = now
-                )
-            }.onFailure { throwable ->
-                showMessage(throwable.message ?: "Nao foi possivel sincronizar o resumo da rota.")
-            }
-        }
     }
 
     /** Fecha a sessao atual antes de trocar ou limpar a rota em exibicao. */
     private fun finishActiveRouteTelemetryIfNeeded() {
-        val telemetrySession = routeTelemetrySession ?: return
+        // O resumo da sessao (distancia e tempos) vai ao backend pela fila de
+        // sincronizacao a partir do PR 03; aqui a sessao so e encerrada.
         routeTelemetrySession = null
-        finishRouteTelemetrySession(telemetrySession, _state.value)
     }
 
     /** Mantem a gaveta recuperavel apos recriar a tela ou o processo Android. */
@@ -1503,7 +1255,7 @@ class VisitPlanningViewModel @Inject constructor(
 
     private fun telemetryRouteId(current: VisitUiState): String? {
         return current.activeSharedRouteId
-            ?: current.activeRouteId?.let(firebaseRouteTelemetryRepository::ownedRouteId)
+            ?: current.activeRouteId?.let { "local_$it" }
     }
 
     override fun onCleared() {
@@ -1526,7 +1278,7 @@ private fun VisitUiState.startNavigationMode(
 
 /**
  * Mantem o SDK de navegacao com apenas um destino operacional por vez. Assim,
- * apos o feedback, o Mapbox recebe uma rota nova a partir do GPS atual e nao
+ * apos o feedback, o Navigation SDK recebe uma rota nova a partir do GPS atual e nao
  * tenta continuar guiando o vendedor para a primeira parada da lista antiga.
  */
 private fun VisitUiState.withNavigationTarget(
@@ -1611,7 +1363,17 @@ private fun VisitAttendance.toPanelMode(): AttendancePanelMode {
     }
 }
 
-private const val MINIMUM_FEEDBACK_LENGTH = 20
+/**
+ * O que falta para liberar o vendedor: o checkout, ou, depois dele,
+ * o texto de como foi a visita.
+ */
+private fun VisitAttendance.pendingStepMessage(action: String): String {
+    return if (status == VisitAttendanceStatus.AWAITING_FEEDBACK) {
+        "Preencha como foi a visita de $customerName antes de $action."
+    } else {
+        "Faça o checkout de $customerName antes de $action."
+    }
+}
 private const val MAX_TELEMETRY_ACCURACY_METERS = 75f
 private const val MAX_TELEMETRY_INTERVAL_MILLIS = 120_000L
 private const val MAX_TELEMETRY_SEGMENT_METERS = 2_000.0
@@ -1620,7 +1382,7 @@ private const val TELEMETRY_PERSIST_INTERVAL_MILLIS = 60_000L
 private const val TELEMETRY_PERSIST_DISTANCE_METERS = 250.0
 private val NEXT_ACTION_DATE_REGEX = Regex("\\d{4}-\\d{2}-\\d{2}")
 
-/** Estado local da sessao; os agregados sao enviados ao Firebase periodicamente. */
+/** Estado local da sessao de navegacao (distancia e tempos medidos no aparelho). */
 private data class RouteTelemetrySession(
     val routeId: String,
     val routeName: String,
@@ -1638,9 +1400,6 @@ private data class RouteTelemetrySession(
 )
 
 data class VisitUiState(
-    val dailyRouteLimit: Int = DAILY_ROUTE_CREATION_LIMIT,
-    val dailyRoutesCreated: Int = 0,
-    val isRouteQuotaLoading: Boolean = true,
     val activeRouteId: Long? = null,
     val activeSharedRouteId: String? = null,
     val sharedRouteName: String? = null,
@@ -1654,7 +1413,6 @@ data class VisitUiState(
     val originLabel: String = "Prospecto principal",
     val manualLatitude: String = "",
     val manualLongitude: String = "",
-    val addressQuery: String = "",
     val customerSearchQuery: String = "",
     val customerSuggestions: List<Customer> = emptyList(),
     val radiusKm: Double = 5.0,
@@ -1693,7 +1451,6 @@ data class VisitUiState(
     val shouldNavigateToHistory: Boolean = false,
     val savedFeedbackCustomerId: Long? = null,
     val isSearching: Boolean = false,
-    val isGeocoding: Boolean = false,
     val isLocating: Boolean = false,
     val isSaving: Boolean = false,
     val isRouteLoading: Boolean = false,

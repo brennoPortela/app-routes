@@ -14,7 +14,7 @@ data class Customer(
     val notes: String? = null,
     val importedAt: Long = System.currentTimeMillis(),
     val active: Boolean = true,
-    // Novos campos Odoo / Firebase
+    // Identificadores do Minum e do Odoo
     val opportunity: String? = null,
     val cnpjCpf: String? = null,
     // externalId continua sendo o codigo Minum legado usado pelas chaves atuais.

@@ -1,57 +1,56 @@
 package com.xateenergia.vendedoresminum.presentation.screens.settings
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
-import com.xateenergia.vendedoresminum.presentation.components.MinumSectionHeader
-import com.xateenergia.vendedoresminum.presentation.theme.MinumColorTokens
+import com.xateenergia.vendedoresminum.presentation.components.MinumButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumButtonVariant
+import com.xateenergia.vendedoresminum.presentation.components.MinumCallout
+import com.xateenergia.vendedoresminum.presentation.components.MinumCard
+import com.xateenergia.vendedoresminum.presentation.components.MinumCardHeader
+import com.xateenergia.vendedoresminum.presentation.components.MinumPageHeader
+import com.xateenergia.vendedoresminum.presentation.components.MinumRowDivider
+import com.xateenergia.vendedoresminum.presentation.components.MinumSegmented
+import com.xateenergia.vendedoresminum.presentation.components.MinumTextButton
+import com.xateenergia.vendedoresminum.presentation.theme.MinumCalloutTone
+import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSizes
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+
+private val RadiusOptionsKm = listOf(1.0, 2.0, 5.0, 10.0, 20.0)
+private const val MAP_MODE_NORMAL = "NORMAL"
+private const val MAP_MODE_SATELLITE = "SATELLITE"
+private val MapModeOptions = listOf(MAP_MODE_NORMAL, MAP_MODE_SATELLITE)
 
 @Composable
 fun SettingsScreen(
@@ -59,130 +58,128 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SettingsContent(
+        state = state,
+        onBack = onBack,
+        onMessageShown = viewModel::clearMessage,
+        onDefaultRadiusChange = viewModel::setDefaultRadius,
+        onMapModeChange = viewModel::setMapMode,
+        onOnlyActiveByDefaultChange = viewModel::setOnlyActiveByDefault,
+        onClearAllData = viewModel::clearAllData
+    )
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun SettingsContent(
+    state: SettingsUiState,
+    onBack: () -> Unit,
+    onMessageShown: () -> Unit,
+    onDefaultRadiusChange: (Double) -> Unit,
+    onMapModeChange: (String) -> Unit,
+    onOnlyActiveByDefaultChange: (Boolean) -> Unit,
+    onClearAllData: () -> Unit
+) {
     val snackbarHostState = remember { SnackbarHostState() }
-    var showConfirmClear by remember { mutableStateOf(false) }
+    var showConfirmClear by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         state.message?.let { message ->
             snackbarHostState.showSnackbar(message)
-            viewModel.clearMessage()
+            onMessageShown()
         }
     }
 
-    AppScaffold(title = "Configuracoes", onBack = onBack) { padding ->
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            containerColor = MaterialTheme.colorScheme.background
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MinumSpacing.Lg, vertical = MinumSpacing.Xl),
-                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg)
+    AppScaffold(
+        title = "Configurações",
+        onBack = onBack,
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Xl),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg)
+        ) {
+            MinumPageHeader(
+                eyebrow = "Preferências",
+                title = "Ajustes para o seu dia",
+                lead = "Personalize o planejamento neste aparelho sem alterar a base compartilhada."
+            )
+
+            SettingsCard(
+                title = "Planejamento",
+                help = "Defina como uma nova rota começa."
             ) {
-                MinumSectionHeader(
-                    eyebrow = "PREFERENCIAS",
-                    title = "Ajustes para o seu dia",
-                    subtitle = "Personalize o planejamento no aparelho sem alterar a base compartilhada."
+                PreferenceLabel(
+                    title = "Raio padrão de busca",
+                    help = "Usado ao abrir uma nova rota de visitas."
                 )
+                MinumSegmented(
+                    options = RadiusOptionsKm,
+                    selected = state.defaultRadiusKm,
+                    onSelect = onDefaultRadiusChange,
+                    label = { "${it.toInt()} km" },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
-                SettingsPanel(
-                    title = "Planejamento",
-                    subtitle = "Defina como uma nova visita comeca.",
-                    icon = Icons.Default.Route
-                ) {
-                    PreferenceLabel(
-                        title = "Raio padrao de busca",
-                        subtitle = "Usado ao abrir uma nova rota de visitas."
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-                    ) {
-                        listOf(1.0, 2.0, 5.0, 10.0, 20.0).forEach { radius ->
-                            FilterChip(
-                                selected = state.defaultRadiusKm == radius,
-                                onClick = { viewModel.setDefaultRadius(radius) },
-                                label = { Text("${radius.toInt()} km") }
-                            )
-                        }
-                    }
-                }
+            SettingsCard(
+                title = "Mapa e clientes",
+                help = "Ajustes de consulta para trabalhar com mais clareza."
+            ) {
+                PreferenceLabel(
+                    title = "Visualização do mapa",
+                    help = "Camada usada ao planejar visitas."
+                )
+                MinumSegmented(
+                    options = MapModeOptions,
+                    selected = state.mapMode,
+                    onSelect = onMapModeChange,
+                    label = { mode -> if (mode == MAP_MODE_SATELLITE) "Satélite" else "Padrão" },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                MinumRowDivider()
+                PreferenceToggle(
+                    title = "Priorizar clientes ativos",
+                    help = "Oculta cadastros inativos ao iniciar uma busca.",
+                    checked = state.onlyActiveByDefault,
+                    onCheckedChange = onOnlyActiveByDefaultChange
+                )
+            }
 
-                SettingsPanel(
-                    title = "Mapa e clientes",
-                    subtitle = "Ajustes de consulta para trabalhar com mais clareza.",
-                    icon = Icons.Default.Map
-                ) {
-                    PreferenceLabel(
-                        title = "Visualizacao do mapa",
-                        subtitle = "Escolha a camada usada ao planejar visitas."
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-                    ) {
-                        listOf("NORMAL" to "Padrao", "SATELLITE" to "Satelite").forEach { (mode, label) ->
-                            FilterChip(
-                                selected = state.mapMode == mode,
-                                onClick = { viewModel.setMapMode(mode) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    PreferenceToggle(
-                        icon = Icons.Default.FilterAlt,
-                        title = "Priorizar clientes ativos",
-                        subtitle = "Oculta cadastros inativos ao iniciar uma busca.",
-                        checked = state.onlyActiveByDefault,
-                        onCheckedChange = viewModel::setOnlyActiveByDefault
-                    )
-                }
+            SettingsCard(
+                title = "Sincronização",
+                help = "Onde ficam os dados desta versão do app."
+            ) {
+                MinumCallout(
+                    tone = MinumCalloutTone.Info,
+                    title = "Dados guardados no aparelho",
+                    text = "Rotas, clientes e atendimentos ficam salvos neste celular e funcionam sem internet. " +
+                        "O envio ao backoffice será ligado quando o servidor estiver pronto."
+                )
+            }
 
-                SettingsPanel(
-                    title = "Sincronizacao",
-                    subtitle = "Informacoes operacionais compartilhadas com seguranca.",
-                    icon = Icons.Default.CloudDone
-                ) {
-                    PreferenceLabel(
-                        title = "Firebase em tempo real",
-                        subtitle = "Clientes, rotas e feedbacks acompanham as alteracoes feitas no backoffice."
-                    )
-                    Text(
-                        text = "O historico mostrado no aplicativo vem do Firebase. Ao excluir uma rota no backoffice, ela deixa de aparecer aqui automaticamente.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                SettingsPanel(
-                    title = "Armazenamento local",
-                    subtitle = "Use apenas quando precisar renovar o cache deste aparelho.",
-                    icon = Icons.Default.DeleteOutline
-                ) {
-                    OutlinedButton(
-                        onClick = { showConfirmClear = true },
-                        enabled = !state.isClearing,
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, MinumColorTokens.Border.Strong)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = null,
-                            tint = MinumColorTokens.Feedback.Error
-                        )
-                        Spacer(Modifier.width(MinumSpacing.Sm))
-                        Text("Limpar cache deste aparelho")
-                    }
-                    Text(
-                        text = "Esta acao nao exclui clientes, rotas ou feedbacks do Firebase.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            SettingsCard(
+                title = "Armazenamento local",
+                help = "Use apenas para recomeçar do zero neste aparelho."
+            ) {
+                MinumButton(
+                    text = "Apagar dados deste aparelho",
+                    onClick = { showConfirmClear = true },
+                    variant = MinumButtonVariant.SoftDanger,
+                    enabled = !state.isClearing,
+                    loading = state.isClearing,
+                    icon = Icons.Default.DeleteOutline,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Apaga rotas, clientes e atendimentos guardados só neste celular.",
+                    style = MinumTextStyles.Help,
+                    color = MinumColors.TextSecondary
+                )
             }
         }
     }
@@ -190,118 +187,81 @@ fun SettingsScreen(
     if (showConfirmClear) {
         AlertDialog(
             onDismissRequest = { showConfirmClear = false },
-            title = { Text("Limpar cache local?") },
+            containerColor = MinumColors.Surface,
+            title = { Text("Apagar dados deste aparelho?", style = MinumTextStyles.SheetTitle) },
             text = {
                 Text(
-                    "Os dados salvos neste aparelho serao renovados. Clientes, rotas e feedbacks do Firebase continuarao protegidos."
+                    text = "Rotas, clientes e atendimentos salvos neste celular serão apagados e não poderão ser recuperados.",
+                    style = MinumTextStyles.Callout,
+                    color = MinumColors.Text
                 )
             },
             confirmButton = {
-                Button(
+                MinumButton(
+                    text = "Apagar dados",
+                    variant = MinumButtonVariant.Danger,
                     onClick = {
                         showConfirmClear = false
-                        viewModel.clearAllData()
+                        onClearAllData()
                     }
-                ) {
-                    Text("Limpar cache")
-                }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showConfirmClear = false }) {
-                    Text("Cancelar")
-                }
+                MinumTextButton(text = "Cancelar", onClick = { showConfirmClear = false })
             }
         )
     }
 }
 
 @Composable
-private fun SettingsPanel(
+private fun SettingsCard(
     title: String,
-    subtitle: String,
-    icon: ImageVector,
+    help: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MinumColorTokens.Surface.Elevated),
-        border = BorderStroke(1.dp, MinumColorTokens.Border.Default),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(MinumSpacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MinumColorTokens.Brand.Primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.width(MinumSpacing.Sm))
-                Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            content()
-        }
+    MinumCard(modifier = Modifier.fillMaxWidth()) {
+        MinumCardHeader(title = title, help = help)
+        content()
     }
 }
 
 @Composable
-private fun PreferenceLabel(title: String, subtitle: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+private fun PreferenceLabel(title: String, help: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)) {
+        Text(title, style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+        Text(help, style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
     }
 }
 
+/** Linha inteira clicavel (alvo >= 48 dp); o Switch e apenas indicador visual. */
 @Composable
 private fun PreferenceToggle(
-    icon: ImageVector,
     title: String,
-    subtitle: String,
+    help: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = MinumSizes.TouchTarget)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = MinumColorTokens.Brand.Primary)
-            Spacer(Modifier.width(MinumSpacing.Sm))
-            Column {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            PreferenceLabel(title = title, help = help)
         }
-        Spacer(Modifier.width(MinumSpacing.Md))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = MinumColorTokens.Brand.Energy,
-                checkedTrackColor = MinumColorTokens.Brand.Primary
+                checkedThumbColor = MinumColors.Surface,
+                checkedTrackColor = MinumColors.Primary,
+                checkedBorderColor = MinumColors.Primary,
+                uncheckedThumbColor = MinumColors.TextSecondary,
+                uncheckedTrackColor = MinumColors.Track,
+                uncheckedBorderColor = MinumColors.InputBorder
             )
         )
     }

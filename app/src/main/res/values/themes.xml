@@ -4,8 +4,8 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#F2F4FA</item>
-        <item name="android:statusBarColor">#F2F4FA</item>
+        <item name="android:navigationBarColor">@color/minum_page</item>
+        <item name="android:statusBarColor">@color/minum_surface</item>
     </style>
 </resources>
 

@@ -1,0 +1,60 @@
+name: Build Android (testes e APK de debug)
+
+# Roda os testes, gera as capturas de tela (360 e 411 dp) e o APK de debug.
+# Sem o secret GOOGLE_MAPS_API_KEY o APK sai sem chave: o app abre e funciona,
+# so a navegacao pelo Google fica indisponivel.
+on:
+  push:
+    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
+  pull_request:
+    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar o Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          # Java 21: exigido pelo Paparazzi 2.0 (capturas de tela).
+          java-version: '21'
+
+      - name: Configurar cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Testes e APK de debug
+        env:
+          # Opcional. Vazio = APK sem chave do Google.
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Enviar o APK de debug
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Enviar as capturas de tela
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-360-411dp
+          path: app/build/reports/paparazzi/debug/images/
+          if-no-files-found: ignore
+
+      - name: Enviar o resultado dos testes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-dos-testes
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore

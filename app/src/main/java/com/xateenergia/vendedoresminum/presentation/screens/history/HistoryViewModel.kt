@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteStopSummary
-import com.xateenergia.vendedoresminum.domain.model.FirebaseRouteSummary
+import com.xateenergia.vendedoresminum.domain.model.RouteHistoryStop
+import com.xateenergia.vendedoresminum.domain.model.RouteHistorySummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,12 +22,12 @@ import kotlinx.coroutines.launch
 class HistoryViewModel @Inject constructor(
     private val plannedRouteRepository: PlannedRouteRepository
 ) : ViewModel() {
-    val state: StateFlow<HistoryUiState> = plannedRouteRepository.observeFirebaseSummaries()
+    val state: StateFlow<HistoryUiState> = plannedRouteRepository.observeHistory()
         .flatMapLatest { routes ->
             if (routes.isEmpty()) {
                 flowOf(HistoryUiState())
             } else {
-                combine(routes.map { route -> plannedRouteRepository.observeFirebaseStopSummaries(route.id) }) { stops ->
+                combine(routes.map { route -> plannedRouteRepository.observeHistoryStops(route.id) }) { stops ->
                     HistoryUiState(
                         routes = routes,
                         stopsByRouteId = routes.mapIndexed { index, route ->
@@ -45,7 +45,7 @@ class HistoryViewModel @Inject constructor(
 
     fun updateRouteStatus(routeId: String, isCompleted: Boolean, reason: String?) {
         viewModelScope.launch {
-            plannedRouteRepository.updateFirebaseRouteCompletionStatus(
+            plannedRouteRepository.updateHistoryRouteCompletionStatus(
                 routeId = routeId,
                 isCompleted = isCompleted,
                 reason = if (isCompleted) null else reason
@@ -55,7 +55,7 @@ class HistoryViewModel @Inject constructor(
 }
 
 data class HistoryUiState(
-    val routes: List<FirebaseRouteSummary> = emptyList(),
-    val stopsByRouteId: Map<String, List<FirebaseRouteStopSummary>> = emptyMap()
+    val routes: List<RouteHistorySummary> = emptyList(),
+    val stopsByRouteId: Map<String, List<RouteHistoryStop>> = emptyMap()
 )
 

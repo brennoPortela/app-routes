@@ -2,38 +2,53 @@ package com.xateenergia.vendedoresminum.presentation.screens.sharedroutes
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.domain.model.SharedRouteAssignment
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
+import com.xateenergia.vendedoresminum.presentation.components.EmptyState
+import com.xateenergia.vendedoresminum.presentation.components.LoadingState
+import com.xateenergia.vendedoresminum.presentation.components.MinumButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumCallout
+import com.xateenergia.vendedoresminum.presentation.components.MinumCard
+import com.xateenergia.vendedoresminum.presentation.components.MinumChip
+import com.xateenergia.vendedoresminum.presentation.components.MinumChipStyle
+import com.xateenergia.vendedoresminum.presentation.components.MinumDetailSection
+import com.xateenergia.vendedoresminum.presentation.components.MinumMetricsGrid
+import com.xateenergia.vendedoresminum.presentation.components.MinumPageHeader
+import com.xateenergia.vendedoresminum.presentation.components.MinumRowDivider
+import com.xateenergia.vendedoresminum.presentation.components.MinumStatusPill
+import com.xateenergia.vendedoresminum.presentation.components.MinumStopLimitPill
+import com.xateenergia.vendedoresminum.presentation.components.MinumStopRow
+import com.xateenergia.vendedoresminum.presentation.components.MinumTextButton
+import com.xateenergia.vendedoresminum.presentation.components.stopRoleFor
+import com.xateenergia.vendedoresminum.presentation.theme.MinumCalloutTone
+import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
+import com.xateenergia.vendedoresminum.presentation.vocabulary.RouteVocabulary
+
+/** Paradas exibidas antes de "Ver todas" para manter o card curto no celular. */
+private const val STOPS_PREVIEW = 5
 
 @Composable
 fun SharedRoutesScreen(
@@ -42,42 +57,57 @@ fun SharedRoutesScreen(
     viewModel: SharedRoutesViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SharedRoutesContent(state = state, onBack = onBack, onStartRoute = onStartRoute)
+}
+
+/** Corpo sem ViewModel: usado pela tela e pelas capturas de tela dos testes. */
+@Composable
+internal fun SharedRoutesContent(
+    state: SharedRoutesUiState,
+    onBack: () -> Unit,
+    onStartRoute: (String) -> Unit
+) {
 
     AppScaffold(title = "Rotas compartilhadas", onBack = onBack) { padding ->
+        val error = state.error
         when {
-            state.isLoading -> Column(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) { CircularProgressIndicator() }
+            state.isLoading -> LoadingState(
+                message = "Carregando suas rotas...",
+                modifier = Modifier.fillMaxSize().padding(padding)
+            )
 
-            state.error != null -> Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
-                Text(state.error ?: "Nao foi possivel carregar suas rotas.", color = MaterialTheme.colorScheme.error)
-            }
-
-            state.routes.isEmpty() -> Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+            error != null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(MinumSpacing.ScreenHorizontal)
             ) {
-                Icon(Icons.Default.DirectionsCar, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Nenhuma rota compartilhada", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-                Text(
-                    "Quando um administrador atribuir uma rota, ela aparecera aqui.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
+                MinumCallout(
+                    tone = MinumCalloutTone.Danger,
+                    title = "Não foi possível carregar suas rotas.",
+                    text = error
                 )
             }
 
+            state.routes.isEmpty() -> EmptyState(
+                title = "Nenhuma rota compartilhada",
+                message = "Quando um administrador atribuir uma rota, ela aparecerá aqui.",
+                modifier = Modifier.fillMaxSize().padding(padding)
+            )
+
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(
+                    horizontal = MinumSpacing.ScreenHorizontal,
+                    vertical = MinumSpacing.Xl
+                ),
+                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
             ) {
                 item {
-                    Text(
-                        "Rotas atribuidas pelo administrador para voce cumprir.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    MinumPageHeader(
+                        eyebrow = "Atribuídas a você",
+                        title = "Rotas para cumprir",
+                        lead = "Rotas planejadas no backoffice e atribuídas pelo administrador."
                     )
                 }
                 items(state.routes, key = { it.id }) { route ->
@@ -90,67 +120,75 @@ fun SharedRoutesScreen(
 
 @Composable
 private fun SharedRouteCard(route: SharedRouteAssignment, onStart: () -> Unit) {
-    val isFinished = route.status == "completed" || route.status == "concluida"
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(route.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = {},
-                    label = { Text(route.dueDate?.let { "Cumprir ate $it" } ?: "Sem data definida") },
-                    leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) }
-                )
-                AssistChip(
-                    onClick = {},
-                    label = { Text("Meta ${route.targetCompletionPercent}%") },
-                    leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) }
-                )
-            }
-            RouteInfo(icon = Icons.Default.People, text = "${route.stops.size} clientes selecionados")
-            route.estimatedDurationSeconds?.let { RouteInfo(Icons.Default.DirectionsCar, "Tempo estimado ${formatDuration(it)}") }
-            route.estimatedDistanceMeters?.let { RouteInfo(Icons.Default.DirectionsCar, "${formatDistance(it)} estimados") }
-            route.notes?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    val status = RouteVocabulary.routeStatus(route.status)
+    val isFinished = status == RouteVocabulary.Completed
+    var showAllStops by rememberSaveable(route.id) { mutableStateOf(false) }
+    val visibleStops = if (showAllStops) route.stops else route.stops.take(STOPS_PREVIEW)
 
-            Text("Paradas", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            route.stops.forEach { stop ->
+    MinumCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
                 Text(
-                    text = "${stop.order}. ${stop.customer.name}${stop.customer.city?.let { city -> " - $city" }.orEmpty()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = route.name,
+                    style = MinumTextStyles.CardTitle,
+                    color = MinumColors.Dark,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = route.dueDate?.let { "Cumprir até ${MinumFormat.date(it)}" } ?: "Sem data definida",
+                    style = MinumTextStyles.Help,
+                    color = MinumColors.TextSecondary
                 )
             }
-            Button(onClick = onStart, enabled = !isFinished, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.DirectionsCar, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (isFinished) "Rota concluida" else "Iniciar rota")
+            MinumStatusPill(status = status)
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+            MinumStopLimitPill(count = route.stops.size, prefix = "Paradas", small = true)
+            MinumChip(text = "Meta ${MinumFormat.percent(route.targetCompletionPercent)}", style = MinumChipStyle.Blue)
+        }
+
+        val metrics = buildList {
+            add("Clientes" to MinumFormat.integer(route.stops.size))
+            route.estimatedDurationSeconds?.let { add("Tempo estimado" to MinumFormat.duration(it)) }
+            route.estimatedDistanceMeters?.let { add("Distância estimada" to MinumFormat.distance(it)) }
+        }
+        MinumMetricsGrid(items = metrics)
+
+        route.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+            MinumCallout(tone = MinumCalloutTone.Info, title = "Orientações", text = notes)
+        }
+
+        if (route.stops.isNotEmpty()) {
+            MinumDetailSection(title = "Paradas da rota") {
+                visibleStops.forEachIndexed { index, stop ->
+                    if (index > 0) MinumRowDivider()
+                    MinumStopRow(
+                        order = stop.order,
+                        title = stop.customer.name,
+                        subtitle = stop.customer.city,
+                        role = stopRoleFor(index, route.stops.size)
+                    )
+                }
+                if (route.stops.size > STOPS_PREVIEW) {
+                    MinumTextButton(
+                        text = if (showAllStops) "Mostrar menos" else "Ver todas as ${route.stops.size} paradas",
+                        onClick = { showAllStops = !showAllStops }
+                    )
+                }
             }
         }
+
+        MinumButton(
+            text = if (isFinished) "Rota concluída" else "Iniciar rota",
+            onClick = onStart,
+            enabled = !isFinished,
+            icon = Icons.Default.DirectionsCar,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
-}
-
-@Composable
-private fun RouteInfo(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-private fun formatDistance(meters: Double): String = if (meters >= 1_000) {
-    "${"%.1f".format(meters / 1_000)} km"
-} else {
-    "${meters.toInt()} m"
-}
-
-private fun formatDuration(seconds: Double): String {
-    val totalMinutes = (seconds / 60).toInt().coerceAtLeast(1)
-    return if (totalMinutes >= 60) "${totalMinutes / 60}h ${totalMinutes % 60}min" else "$totalMinutes min"
 }

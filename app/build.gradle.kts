@@ -3,10 +3,11 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
-    id("com.google.gms.google-services")
     id("dagger.hilt.android.plugin")
     id("com.google.dagger.hilt.android")
+    id("app.cash.paparazzi")
 }
 
 val localProperties = Properties().apply {
@@ -16,19 +17,38 @@ val localProperties = Properties().apply {
     }
 }
 
+// Configuracao local: primeiro o local.properties (maquina do desenvolvedor),
+// depois a variavel de ambiente (secret do GitHub Actions). Nada vai para o Git.
+fun localConfig(name: String, default: String = ""): String =
+    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: default
+
 android {
     namespace = "com.xateenergia.vendedoresminum"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.xateenergia.vendedoresminum"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resValue("string", "mapbox_access_token", localProperties.getProperty("MAPBOX_ACCESS_TOKEN", ""))
+        // Calculo de rota: google (padrao) ou simulado. A chave do Google vem do
+        // local.properties ou do secret GOOGLE_MAPS_API_KEY; vazia, o app abre
+        // sem navegacao pelo Google.
+        val googleMapsApiKey = localConfig("GOOGLE_MAPS_API_KEY")
+        resValue("string", "routes_provider", localConfig("ROUTES_PROVIDER", "google"))
+        resValue("string", "google_maps_api_key", googleMapsApiKey)
+        // O mapa e a navegacao (Navigation SDK) leem a chave do manifesto.
+        manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
+        // NAV_SIMULATE=true faz o carro andar sozinho pela rota (teste no emulador).
+        resValue("string", "navigation_simulate", localConfig("NAV_SIMULATE", "false"))
+        // Onde o vendedor e guiado: maps (padrao, abre o app Google Maps, sem custo)
+        // ou app (dentro do app, pelo Navigation SDK, cobrado por destino).
+        resValue("string", "navigation_mode", localConfig("NAV_MODE", "maps"))
     }
 
     buildTypes {
@@ -47,16 +67,8 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
-    }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
     }
 
     packaging {
@@ -74,8 +86,27 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
 kapt {
     correctErrorTypes = true
+}
+
+// O Paparazzi renderiza as telas com o layoutlib dentro do JVM de testes.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1g"
+    // O relatorio HTML do Paparazzi 2.0 usa uma classe que so existe no Gradle 9.
+    // Os resultados continuam em XML (build/test-results).
+    reports.html.required.set(false)
+}
+
+// O Navigation SDK ja traz o Maps SDK; o play-services-maps nao pode entrar junto.
+configurations.configureEach {
+    exclude(group = "com.google.android.gms", module = "play-services-maps")
 }
 
 dependencies {
@@ -101,38 +132,26 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
     // ===== Room =====
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    kapt("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.8.5")
+    implementation("androidx.room:room-ktx:2.8.5")
+    kapt("androidx.room:room-compiler:2.8.5")
 
     // ===== Hilt =====
-    implementation("com.google.dagger:hilt-android:2.51.1")
-    kapt("com.google.dagger:hilt-compiler:2.51.1")
+    implementation("com.google.dagger:hilt-android:2.58")
+    kapt("com.google.dagger:hilt-compiler:2.58")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
     // ===== DataStore =====
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     // ===== Mapas e localizacao =====
-    implementation("com.mapbox.maps:android-ndk27:11.26.0")
-    implementation("com.mapbox.extension:maps-compose-ndk27:11.26.0")
-    implementation("com.mapbox.navigationcore:android-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:ui-maps-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:tripdata-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:voice-ndk27:3.26.0")
-    implementation("com.mapbox.navigationcore:ui-components-ndk27:3.26.0")
+    // Navigation SDK do Google: navegacao guiada e o mapa (ja inclui o Maps SDK).
+    implementation("com.google.android.libraries.navigation:navigation:7.9.1")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
 
-    // ===== Firebase (APENAS UMA BOM) =====
-    implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-database-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx") // se precisar
-    implementation("com.google.firebase:firebase-functions-ktx")
-
     // ===== Desugaring =====
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.0")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     // ===== Testes =====
     testImplementation("junit:junit:4.13.2")
