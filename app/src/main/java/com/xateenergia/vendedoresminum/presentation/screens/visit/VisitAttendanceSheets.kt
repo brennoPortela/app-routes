@@ -1,5 +1,44 @@
 package com.xateenergia.vendedoresminum.presentation.screens.visit
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.speech.RecognizerIntent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import com.xateenergia.vendedoresminum.shared.visit.StayTimer
+import com.xateenergia.vendedoresminum.shared.visit.StopReason
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -47,9 +86,7 @@ import com.xateenergia.vendedoresminum.presentation.components.MinumCallout
 import com.xateenergia.vendedoresminum.presentation.components.MinumDetailSection
 import com.xateenergia.vendedoresminum.presentation.components.MinumFilterChip
 import com.xateenergia.vendedoresminum.presentation.components.MinumFilterRow
-import com.xateenergia.vendedoresminum.presentation.components.MinumMetricsGrid
 import com.xateenergia.vendedoresminum.presentation.components.MinumMissingValue
-import com.xateenergia.vendedoresminum.presentation.components.MinumSegmented
 import com.xateenergia.vendedoresminum.presentation.components.MinumStatusPill
 import com.xateenergia.vendedoresminum.presentation.components.MinumTextButton
 import com.xateenergia.vendedoresminum.presentation.components.MinumTextFieldDefaults
@@ -70,8 +107,8 @@ import java.util.Date
 import kotlinx.coroutines.delay
 
 /**
- * Gaveta unificada do novo fluxo manual. Cada estado usa o mesmo cliente e o
- * mesmo registro de atendimento, evitando que um retorno apague a visita anterior.
+ * Gaveta unificada do atendimento. Cada estado usa o mesmo cliente e o mesmo
+ * registro, evitando que um retorno apague a visita anterior.
  */
 @Composable
 fun VisitAttendanceSheet(
@@ -83,10 +120,18 @@ fun VisitAttendanceSheet(
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onStartCheckIn: () -> Unit,
-    onCheckout: () -> Unit,
     onNewCheckIn: () -> Unit,
     onCall: () -> Unit,
-    onSaveOutcome: (Boolean, String, String?, String?, String, String) -> Unit
+    draftFeedback: String = "",
+    photos: List<AttendancePhoto> = emptyList(),
+    onDraftChange: (String) -> Unit = {},
+    onPhotoCaptured: (String) -> Unit = {},
+    onRemovePhoto: (String) -> Unit = {},
+    onCompleteVisit: (VisitCompletion) -> Unit = {},
+    onMarkAbsent: (StopReason, String?) -> Unit = { _, _ -> },
+    @Suppress("UNUSED_PARAMETER") onCheckout: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onSaveOutcome: (Boolean, String, String?, String?, String, String) -> Unit =
+        { _, _, _, _, _, _ -> }
 ) {
     when (mode) {
         AttendancePanelMode.HIDDEN -> Unit
@@ -94,27 +139,28 @@ fun VisitAttendanceSheet(
             customer = customer,
             attendances = attendances,
             currentLocation = currentLocation,
+            isSaving = isSaving,
             onDismiss = onDismiss,
             onStartCheckIn = onStartCheckIn,
-            onCall = onCall
+            onCall = onCall,
+            onMarkAbsent = onMarkAbsent
         )
-        AttendancePanelMode.IN_PROGRESS -> activeAttendance?.let { attendance ->
-            InProgressAttendanceSheet(
-                customer = customer,
-                attendance = attendance,
-                onDismiss = onDismiss,
-                onCheckout = onCheckout,
-                onCall = onCall
-            )
-        }
+        // Check-out e feedback ficam na mesma ficha: nao ha mais um segundo passo.
+        AttendancePanelMode.IN_PROGRESS,
         AttendancePanelMode.POST_CHECK_OUT -> activeAttendance?.let { attendance ->
-            CheckoutOutcomeSheet(
+            VisitSessionSheet(
                 customer = customer,
                 attendance = attendance,
+                draftFeedback = draftFeedback,
+                photos = photos,
                 isSaving = isSaving,
                 onDismiss = onDismiss,
                 onCall = onCall,
-                onSaveOutcome = onSaveOutcome
+                onDraftChange = onDraftChange,
+                onPhotoCaptured = onPhotoCaptured,
+                onRemovePhoto = onRemovePhoto,
+                onCompleteVisit = onCompleteVisit,
+                onMarkAbsent = onMarkAbsent
             )
         }
         AttendancePanelMode.RETURN_LIST -> ReturnListSheet(
@@ -132,10 +178,13 @@ private fun PreCheckInSheet(
     customer: Customer,
     attendances: List<VisitAttendance>,
     currentLocation: Coordinate?,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
     onStartCheckIn: () -> Unit,
-    onCall: () -> Unit
+    onCall: () -> Unit,
+    onMarkAbsent: (StopReason, String?) -> Unit
 ) {
+    var showAbsence by remember(customer.id) { mutableStateOf(false) }
     val todayCount = attendances.count { isToday(it.checkInAt) }
     val distance = currentLocation?.let { GeoUtils.haversineDistanceMeters(it, customer.coordinate) }
 
@@ -145,6 +194,10 @@ private fun PreCheckInSheet(
         subtitle = companyOf(customer),
         onDismiss = onDismiss
     ) {
+        if (showAbsence) {
+            AbsencePanel(isSaving = isSaving, onCancel = { showAbsence = false }, onConfirm = onMarkAbsent)
+            return@MinumBottomSheet
+        }
         AttendanceInfoPanel(
             label = "Distância atual",
             value = distance?.let(MinumFormat::distance) ?: "GPS indisponível",
@@ -172,153 +225,109 @@ private fun PreCheckInSheet(
             onPrimary = onStartCheckIn,
             note = "O horário e a posição do GPS serão registrados no início do atendimento."
         )
+        MinumTextButton(text = "Cliente ausente / não atendido", onClick = { showAbsence = true })
     }
 }
 
+
+/**
+ * Ficha unica do atendimento: cronometro, "Como foi a visita?" (digitado ou
+ * ditado, salvo como rascunho), fotos opcionais e o check-out, que so acende
+ * quando o texto vale. Dali tambem se registra a ausencia, sem cronometro.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InProgressAttendanceSheet(
+private fun VisitSessionSheet(
     customer: Customer,
     attendance: VisitAttendance,
+    draftFeedback: String,
+    photos: List<AttendancePhoto>,
+    isSaving: Boolean,
     onDismiss: () -> Unit,
-    onCheckout: () -> Unit,
-    onCall: () -> Unit
+    onCall: () -> Unit,
+    onDraftChange: (String) -> Unit,
+    onPhotoCaptured: (String) -> Unit,
+    onRemovePhoto: (String) -> Unit,
+    onCompleteVisit: (VisitCompletion) -> Unit,
+    onMarkAbsent: (StopReason, String?) -> Unit
 ) {
-    val clock = LocalMinumClock.current
-    var now by remember(attendance.id) { mutableStateOf(clock()) }
-    LaunchedEffect(attendance.id) {
-        while (true) {
-            now = clock()
-            delay(1_000)
-        }
+    var feedback by remember(attendance.id) { mutableStateOf(draftFeedback) }
+    var showAbsence by remember(attendance.id) { mutableStateOf(false) }
+    var showDetails by remember(attendance.id) { mutableStateOf(false) }
+    var commercialOutcome by remember(attendance.id) { mutableStateOf<String?>(null) }
+    var nextAction by remember(attendance.id) { mutableStateOf("") }
+    var nextActionDueDate by remember(attendance.id) { mutableStateOf("") }
+    var showReturnDatePicker by remember(attendance.id) { mutableStateOf(false) }
+    var voiceUnavailable by remember(attendance.id) { mutableStateOf(false) }
+    var cameraUnavailable by remember(attendance.id) { mutableStateOf(false) }
+    val returnDatePickerState = rememberDatePickerState()
+    val feedbackCheck = VisitFeedbackRules.check(feedback)
+
+    // O rascunho chega do banco depois que a ficha abre.
+    LaunchedEffect(draftFeedback) {
+        if (feedback.isBlank() && draftFeedback.isNotBlank()) feedback = draftFeedback
     }
-    val elapsedSeconds = ((now - attendance.checkInAt) / 1_000L).coerceAtLeast(0L)
+    // Autosave: grava quando o vendedor para de digitar por um instante.
+    LaunchedEffect(attendance.id, feedback) {
+        if (feedback == draftFeedback) return@LaunchedEffect
+        delay(DRAFT_SAVE_DELAY_MILLIS)
+        onDraftChange(feedback)
+    }
+
+    val startVoice = rememberVoiceInput(
+        onResult = { spoken ->
+            feedback = listOf(feedback.trimEnd(), spoken.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+        },
+        onUnavailable = { voiceUnavailable = true }
+    )
+    val takePhoto = rememberPhotoCapture(
+        onCaptured = onPhotoCaptured,
+        onUnavailable = { cameraUnavailable = true }
+    )
 
     MinumBottomSheet(
-        eyebrow = "Check-in em andamento",
+        eyebrow = if (showAbsence) "Visita não realizada" else "Check-in em andamento",
         title = customer.name,
         subtitle = companyOf(customer),
         onDismiss = onDismiss,
         headerTrailing = { MinumStatusPill(RouteVocabulary.InVisit, small = true) }
     ) {
-        AttendancePanel {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Timer,
-                    contentDescription = null,
-                    tint = MinumColors.Primary,
-                    modifier = Modifier.size(MinumSizes.IconState)
-                )
-                Column(
-                    modifier = Modifier.semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
-                ) {
-                    Text("Tempo no cliente", style = MinumTextStyles.MetricLabel, color = MinumColors.TextSecondary)
-                    Text(formatElapsed(elapsedSeconds), style = MinumTextStyles.KpiCardValue, color = MinumColors.Dark)
-                    Text(
-                        text = "Desde ${formatHour(attendance.checkInAt)}",
-                        style = MinumTextStyles.Help,
-                        color = MinumColors.TextSecondary
-                    )
-                }
-            }
+        if (showAbsence) {
+            AbsencePanel(
+                isSaving = isSaving,
+                onCancel = { showAbsence = false },
+                onConfirm = onMarkAbsent
+            )
+            return@MinumBottomSheet
         }
+
+        StayTimerPanel(checkInAt = attendance.checkInAt)
         GpsValidationPanel(
             distanceMeters = attendance.checkInDistanceToCustomerMeters,
             accuracyMeters = attendance.checkInAccuracyMeters,
             actionLabel = "no check-in"
         )
-        AttendanceActions(
-            phone = customer.phone,
-            onCall = onCall,
-            primaryLabel = "Fazer checkout",
-            onPrimary = onCheckout,
-            note = "Ao fazer checkout, informe o resultado e o feedback deste atendimento."
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CheckoutOutcomeSheet(
-    customer: Customer,
-    attendance: VisitAttendance,
-    isSaving: Boolean,
-    onDismiss: () -> Unit,
-    onCall: () -> Unit,
-    onSaveOutcome: (Boolean, String, String?, String?, String, String) -> Unit
-) {
-    var wasVisited by remember(attendance.id) { mutableStateOf(true) }
-    var feedback by remember(attendance.id) { mutableStateOf("") }
-    var notVisitedReason by remember(attendance.id) { mutableStateOf<String?>(null) }
-    var commercialOutcome by remember(attendance.id) { mutableStateOf<String?>(null) }
-    var nextAction by remember(attendance.id) { mutableStateOf("") }
-    var nextActionDueDate by remember(attendance.id) { mutableStateOf("") }
-    var showReturnDatePicker by remember(attendance.id) { mutableStateOf(false) }
-    val returnDatePickerState = rememberDatePickerState()
-    val feedbackCheck = VisitFeedbackRules.check(feedback)
-    val canSave = feedbackCheck.isValid && !isSaving
-
-    MinumBottomSheet(
-        eyebrow = "Finalizar atendimento",
-        title = customer.name,
-        subtitle = companyOf(customer),
-        onDismiss = onDismiss
-    ) {
-        MinumDetailSection(title = "Resumo do atendimento") {
-            MinumMetricsGrid(
-                items = listOf(
-                    "Check-in" to formatDateTime(attendance.checkInAt),
-                    "Checkout" to (attendance.checkOutAt?.let(::formatDateTime) ?: MinumMissingValue),
-                    "Permanência" to (attendance.visitDurationSeconds?.let(::formatElapsed) ?: MinumMissingValue)
-                )
-            )
-        }
-        GpsValidationPanel(
-            distanceMeters = attendance.checkOutDistanceToCustomerMeters,
-            accuracyMeters = attendance.checkOutAccuracyMeters,
-            actionLabel = "no checkout"
-        )
-        if (!customer.phone.isNullOrBlank()) {
-            MinumTextButton(text = "Ligar para cliente", onClick = onCall, icon = Icons.Default.Call)
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
-            Text("Qual foi o resultado?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
-            MinumSegmented(
-                options = listOf(true, false),
-                selected = wasVisited,
-                onSelect = { wasVisited = it },
-                label = { visited ->
-                    if (visited) RouteVocabulary.Visited.label else RouteVocabulary.NotVisited.label
-                },
-                enabled = !isSaving,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
 
         OutlinedTextField(
             value = feedback,
             onValueChange = { feedback = it },
-            label = { Text(if (wasVisited) "Como foi a visita?" else "Por que não foi possível atender?") },
-            placeholder = {
-                Text(if (wasVisited) "Descreva a conversa e o próximo passo..." else "Descreva o motivo do não atendimento...")
+            label = { Text("Como foi a visita?") },
+            placeholder = { Text("Conte a conversa e o próximo passo. Pode ditar.") },
+            trailingIcon = if (startVoice != null) {
+                {
+                    IconButton(onClick = startVoice, enabled = !isSaving) {
+                        Icon(Icons.Default.Mic, contentDescription = "Ditar o texto da visita")
+                    }
+                }
+            } else {
+                null
             },
             supportingText = {
-                // Espaços e pontuação não contam; o aviso diz o que ainda falta.
                 Text(
-                    if (feedback.isBlank()) {
-                        "Mínimo de ${VisitFeedbackRules.MIN_CHARACTERS} letras ou números"
-                    } else {
-                        feedbackCheck.problem
-                            ?: "${feedbackCheck.characterCount} letras ou números"
-                    }
+                    text = "${feedbackCheck.characterCount}/${VisitFeedbackRules.MIN_CHARACTERS} letras ou números",
+                    color = MinumColors.TextSecondary
                 )
             },
-            isError = feedback.isNotBlank() && !feedbackCheck.isValid,
             modifier = Modifier.fillMaxWidth(),
             minLines = 3,
             maxLines = 6,
@@ -326,45 +335,55 @@ private fun CheckoutOutcomeSheet(
             shape = RoundedCornerShape(MinumRadii.Control),
             colors = MinumTextFieldDefaults.colors()
         )
-
-        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+        if (voiceUnavailable) {
             Text(
-                text = if (wasVisited) "Resultado comercial (opcional)" else "Motivo padronizado (opcional)",
-                style = MinumTextStyles.FieldLabel,
-                color = MinumColors.Text
+                "Ditado indisponível neste aparelho. Digite o texto.",
+                style = MinumTextStyles.Help,
+                color = MinumColors.TextSecondary
             )
-            MinumFilterRow(contentPadding = PaddingValues(MinumSpacing.None)) {
-                val options = if (wasVisited) COMMERCIAL_OUTCOMES else NOT_VISITED_REASONS
-                options.forEach { option ->
-                    val selected = if (wasVisited) commercialOutcome == option else notVisitedReason == option
-                    MinumFilterChip(
-                        label = OPTION_LABELS[option] ?: option,
-                        selected = selected,
-                        onClick = {
-                            if (isSaving) return@MinumFilterChip
-                            if (wasVisited) commercialOutcome = option else notVisitedReason = option
-                        }
-                    )
-                }
-            }
         }
 
-        OutlinedTextField(
-            value = nextAction,
-            onValueChange = { value ->
-                nextAction = value
-                if (value.isBlank()) nextActionDueDate = ""
-            },
-            label = { Text("Próximo passo (opcional)") },
-            placeholder = { Text("Ex.: Enviar proposta comercial") },
-            modifier = Modifier.fillMaxWidth(),
+        PhotoStrip(
+            photos = photos,
             enabled = !isSaving,
-            singleLine = true,
-            shape = RoundedCornerShape(MinumRadii.Control),
-            colors = MinumTextFieldDefaults.colors()
+            onAdd = takePhoto,
+            onRemove = onRemovePhoto,
+            cameraUnavailable = cameraUnavailable
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
+        MinumTextButton(
+            text = if (showDetails) "Ocultar detalhes" else "Mais detalhes (opcional)",
+            onClick = { showDetails = !showDetails }
+        )
+        if (showDetails) {
+            Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+                Text("Resultado comercial (opcional)", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+                MinumFilterRow(contentPadding = PaddingValues(MinumSpacing.None)) {
+                    COMMERCIAL_OUTCOMES.forEach { option ->
+                        MinumFilterChip(
+                            label = OPTION_LABELS[option] ?: option,
+                            selected = commercialOutcome == option,
+                            onClick = {
+                                if (!isSaving) commercialOutcome = option.takeIf { it != commercialOutcome }
+                            }
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = nextAction,
+                onValueChange = { value ->
+                    nextAction = value
+                    if (value.isBlank()) nextActionDueDate = ""
+                },
+                label = { Text("Próximo passo (opcional)") },
+                placeholder = { Text("Ex.: Enviar proposta comercial") },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSaving,
+                singleLine = true,
+                shape = RoundedCornerShape(MinumRadii.Control),
+                colors = MinumTextFieldDefaults.colors()
+            )
             MinumButton(
                 text = nextActionDueDate.takeIf { it.isNotBlank() }
                     ?.let { "Revisita em ${MinumFormat.date(it)}" }
@@ -375,33 +394,47 @@ private fun CheckoutOutcomeSheet(
                 enabled = nextAction.isNotBlank() && !isSaving,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+
+        CheckOutButton(
+            enabled = feedbackCheck.isValid && !isSaving,
+            loading = isSaving,
+            onClick = {
+                onCompleteVisit(
+                    VisitCompletion(
+                        feedback = feedback,
+                        commercialOutcome = commercialOutcome,
+                        nextAction = nextAction,
+                        nextActionDueDate = nextActionDueDate
+                    )
+                )
+            }
+        )
+        // O que falta, ao vivo; some quando o texto vale.
+        feedbackCheck.problem?.let { problem ->
             Text(
-                text = if (nextAction.isBlank()) {
-                    "Informe o próximo passo para escolher a data de revisita."
-                } else {
-                    "Selecione a data no calendário."
-                },
+                text = problem,
                 style = MinumTextStyles.Help,
-                color = MinumColors.TextSecondary
+                color = MinumColors.TextSecondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
 
-        MinumButton(
-            text = if (isSaving) "Salvando..." else "Salvar atendimento",
-            onClick = {
-                onSaveOutcome(
-                    wasVisited,
-                    feedback,
-                    notVisitedReason,
-                    commercialOutcome,
-                    nextAction,
-                    nextActionDueDate
-                )
-            },
-            enabled = canSave,
-            loading = isSaving,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MinumTextButton(
+                text = "Cliente ausente / não atendido",
+                onClick = { showAbsence = true }
+            )
+            if (!customer.phone.isNullOrBlank()) {
+                MinumTextButton(text = "Ligar", onClick = onCall, icon = Icons.Default.Call)
+            }
+        }
     }
 
     if (showReturnDatePicker) {
@@ -436,6 +469,241 @@ private fun CheckoutOutcomeSheet(
         }
     }
 }
+
+/** Tempo no cliente, contado sempre a partir do horario gravado no check-in. */
+@Composable
+private fun StayTimerPanel(checkInAt: Long) {
+    val clock = LocalMinumClock.current
+    var now by remember(checkInAt) { mutableStateOf(clock()) }
+    LaunchedEffect(checkInAt) {
+        while (true) {
+            now = clock()
+            delay(1_000)
+        }
+    }
+    AttendancePanel {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Timer,
+                contentDescription = null,
+                tint = MinumColors.Primary,
+                modifier = Modifier.size(MinumSizes.IconState)
+            )
+            Column(
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)
+            ) {
+                Text("Tempo no cliente", style = MinumTextStyles.MetricLabel, color = MinumColors.TextSecondary)
+                Text(
+                    formatElapsed(StayTimer.elapsedSeconds(checkInAt, now)),
+                    style = MinumTextStyles.KpiCardValue,
+                    color = MinumColors.Dark
+                )
+                Text("Desde ${formatHour(checkInAt)}", style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+            }
+        }
+    }
+}
+
+/**
+ * Check-out: cinza e desligado ate o texto valer; entao acende no verde Minum.
+ * Rotulo de 18 sp em negrito: branco sobre o verde tem contraste 3,9:1, que so
+ * passa no AA para texto grande.
+ */
+@Composable
+internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = CHECK_OUT_BUTTON_HEIGHT),
+        shape = RoundedCornerShape(MinumRadii.Control),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MinumColors.Primary,
+            contentColor = MinumColors.OnPrimary,
+            disabledContainerColor = MinumColors.DisabledOutlineContainer,
+            disabledContentColor = MinumColors.TextDisabled
+        ),
+        border = if (enabled) null else BorderStroke(MinumSizes.Border, MinumColors.CardBorder)
+    ) {
+        Text(
+            text = if (loading) "Salvando..." else "Fazer check-out",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/** Ausencia: motivo obrigatorio; "Outro" exige texto; sem cronometro. */
+@Composable
+private fun AbsencePanel(
+    isSaving: Boolean,
+    onCancel: (() -> Unit)?,
+    onConfirm: (StopReason, String?) -> Unit
+) {
+    var reason by remember { mutableStateOf<StopReason?>(null) }
+    var note by remember { mutableStateOf("") }
+    val problem = reason?.problemWith(note)
+
+    Text("Por que não foi possível atender?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+    Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
+        StopReason.entries.forEach { option ->
+            MinumFilterChip(
+                label = option.label,
+                selected = reason == option,
+                onClick = { if (!isSaving) reason = option }
+            )
+        }
+    }
+    OutlinedTextField(
+        value = note,
+        onValueChange = { note = it },
+        label = { Text(if (reason?.requiresNote == true) "Explique o motivo" else "Observação (opcional)") },
+        isError = problem != null && note.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth(),
+        minLines = 2,
+        maxLines = 4,
+        enabled = !isSaving,
+        shape = RoundedCornerShape(MinumRadii.Control),
+        colors = MinumTextFieldDefaults.colors()
+    )
+    Text(
+        text = when {
+            reason == null -> "Escolha um motivo"
+            problem != null -> problem
+            else -> "A ausência não conta tempo no cliente."
+        },
+        style = MinumTextStyles.Help,
+        color = MinumColors.TextSecondary
+    )
+    MinumButton(
+        text = if (isSaving) "Salvando..." else "Registrar ausência",
+        onClick = { reason?.let { onConfirm(it, note.trim().takeIf(String::isNotEmpty)) } },
+        enabled = reason != null && problem == null && !isSaving,
+        loading = isSaving,
+        modifier = Modifier.fillMaxWidth()
+    )
+    onCancel?.let { MinumTextButton(text = "Voltar", onClick = it) }
+}
+
+/** Ate 3 fotos opcionais, com miniatura e "Remover" (refazer = remover e tirar outra). */
+@Composable
+private fun PhotoStrip(
+    photos: List<AttendancePhoto>,
+    enabled: Boolean,
+    onAdd: (() -> Unit)?,
+    onRemove: (String) -> Unit,
+    cameraUnavailable: Boolean
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
+        Text("Fotos (opcional, até $MAX_VISIT_PHOTOS)", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+        Row(horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
+            photos.forEach { photo ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    PhotoThumbnail(photo.filePath)
+                    MinumTextButton(text = "Remover", onClick = { onRemove(photo.id) })
+                }
+            }
+        }
+        if (onAdd != null && photos.size < MAX_VISIT_PHOTOS) {
+            MinumButton(
+                text = "Tirar foto (${photos.size}/$MAX_VISIT_PHOTOS)",
+                onClick = onAdd,
+                variant = MinumButtonVariant.Outline,
+                icon = Icons.Default.PhotoCamera,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (cameraUnavailable) {
+            Text("Nenhum app de câmera encontrado.", style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun PhotoThumbnail(filePath: String) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, filePath) {
+        value = withContext(Dispatchers.IO) {
+            val options = BitmapFactory.Options().apply { inSampleSize = 8 }
+            BitmapFactory.decodeFile(filePath, options)?.asImageBitmap()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(PHOTO_THUMB_SIZE)
+            .clip(RoundedCornerShape(MinumRadii.Control))
+            .background(MinumColors.Track),
+        contentAlignment = Alignment.Center
+    ) {
+        bitmap?.let {
+            Image(
+                bitmap = it,
+                contentDescription = "Foto da visita",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
+}
+
+/** Ditado pelo reconhecedor de voz do aparelho; null quando nao ha como abrir (ex.: capturas). */
+@Composable
+private fun rememberVoiceInput(onResult: (String) -> Unit, onUnavailable: () -> Unit): (() -> Unit)? {
+    if (LocalActivityResultRegistryOwner.current == null) return null
+    val currentOnResult by rememberUpdatedState(onResult)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == Activity.RESULT_OK && !spoken.isNullOrBlank()) currentOnResult(spoken)
+    }
+    return {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Como foi a visita?")
+        try {
+            launcher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            onUnavailable()
+        }
+    }
+}
+
+/** Camera do aparelho gravando direto na pasta privada (FileProvider, sem permissao CAMERA). */
+@Composable
+private fun rememberPhotoCapture(onCaptured: (String) -> Unit, onUnavailable: () -> Unit): (() -> Unit)? {
+    if (LocalActivityResultRegistryOwner.current == null) return null
+    val context = LocalContext.current
+    val currentOnCaptured by rememberUpdatedState(onCaptured)
+    var pendingPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val path = pendingPath
+        pendingPath = null
+        if (path == null) return@rememberLauncherForActivityResult
+        if (saved && File(path).length() > 0L) currentOnCaptured(path) else File(path).delete()
+    }
+    return {
+        val file = File(File(context.filesDir, "fotos").apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        pendingPath = file.absolutePath
+        try {
+            launcher.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            pendingPath = null
+            onUnavailable()
+        }
+    }
+}
+
+private const val DRAFT_SAVE_DELAY_MILLIS = 600L
+private const val MAX_VISIT_PHOTOS = 3
+private val CHECK_OUT_BUTTON_HEIGHT = 56.dp
+private val PHOTO_THUMB_SIZE = 72.dp
 
 @Composable
 private fun ReturnListSheet(
@@ -625,14 +893,6 @@ private val COMMERCIAL_OUTCOMES = listOf(
     "Proposta solicitada",
     "Em negociacao",
     "Venda realizada",
-    "Sem interesse"
-)
-
-private val NOT_VISITED_REASONS = listOf(
-    "Sem responsavel no local",
-    "Cliente fechado",
-    "Endereco incorreto",
-    "Reagendar visita",
     "Sem interesse"
 )
 

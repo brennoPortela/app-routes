@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- So a pasta das fotos de visita fica acessivel a camera, pelo FileProvider. -->
+<paths>
+    <files-path name="fotos" path="fotos/" />
+</paths>
