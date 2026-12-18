@@ -28,6 +28,8 @@ class GoogleRoutesRepository @Inject constructor(
     override val providerName: String = "Google"
     override val maxCoordinates: Int = RoutesApiCodec.MAX_COORDINATES
 
+    override suspend fun isConfigured(): Boolean = credentials.googleApiKey().isNotBlank()
+
     override suspend fun getDrivingRoute(points: List<Coordinate>): RoadRoute = withContext(Dispatchers.IO) {
         val chunks = RoutesApiCodec.splitIntoEssentialsRequests(points)
         val apiKey = credentials.googleApiKey()

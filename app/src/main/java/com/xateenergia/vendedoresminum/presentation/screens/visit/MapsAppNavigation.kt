@@ -1,39 +1,55 @@
 package com.xateenergia.vendedoresminum.presentation.screens.visit
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
 import com.xateenergia.vendedoresminum.domain.model.Customer
+import com.xateenergia.vendedoresminum.presentation.components.MinumStopBadge
+import com.xateenergia.vendedoresminum.presentation.components.MinumStopRole
+import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
+import com.xateenergia.vendedoresminum.shared.navigation.NavigationMode
+import com.xateenergia.vendedoresminum.shared.navigation.StraightLine
+import com.xateenergia.vendedoresminum.shared.visit.ArrivalCheck
+import com.xateenergia.vendedoresminum.shared.visit.ArrivalPolicy
 
 /**
- * Onde o vendedor e guiado, pelo `NAV_MODE` do `local.properties`:
- * `maps` (padrao) abre o app Google Maps, sem custo por destino;
- * `app` guia dentro do app pelo Navigation SDK, cobrado por destino.
+ * Onde o vendedor e guiado, pelo `NAV_MODE` (padrao `app`) e pela chave do Google:
+ * `app` guia dentro do app pelo Navigation SDK, cobrado por destino;
+ * `maps` abre o app Google Maps; sem chave, o app avisa e segue sem o SDK.
  */
-internal enum class NavigationMode {
-    MapsApp,
-    InApp;
-
-    companion object {
-        fun fromConfig(context: Context): NavigationMode {
-            return when (context.getString(R.string.navigation_mode).trim().lowercase()) {
-                "app" -> InApp
-                else -> MapsApp
-            }
-        }
-    }
-}
+internal fun navigationModeFromConfig(context: Context): NavigationMode =
+    NavigationMode.resolve(
+        configuredMode = context.getString(R.string.navigation_mode),
+        apiKey = context.getString(R.string.google_maps_api_key)
+    )
 
 /**
  * Navegacao pelo app Google Maps. O app continua dono do roteiro: mostra o mapa
@@ -115,3 +131,117 @@ internal fun MapsAppNavigationExperience(
         )
     }
 }
+
+/**
+ * Navegacao sem a chave do Google. Nao abre o mapa nem o Navigation SDK: mostra
+ * o aviso, a parada atual com a distancia em linha reta, a ordem da rota e o
+ * atalho para o app Google Maps. A chegada e conferida pelo GPS (150 m) e o
+ * check-in aparece em destaque, sem abrir a ficha sozinho.
+ */
+@Composable
+internal fun NoKeyNavigationExperience(
+    state: VisitUiState,
+    modifier: Modifier,
+    onStopNavigation: () -> Unit,
+    onNextStop: () -> Unit,
+    onShowPendingStops: () -> Unit,
+    onStopMarkerClick: (Customer) -> Unit
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val target = state.optimizedStops
+        .firstOrNull { it.customer.id == state.navigationTargetCustomerId }
+        ?.customer
+    var openFailed by rememberSaveable { mutableStateOf(false) }
+    var bottomPanelPx by remember { mutableIntStateOf(0) }
+    val here = state.currentLocation
+    val distanceToTarget = if (target != null && here != null) {
+        StraightLine.meters(here, target.navigationCoordinate)
+    } else {
+        null
+    }
+    val arrival = ArrivalPolicy.evaluate(distanceToTarget, state.currentLocationAccuracyMeters?.toDouble())
+    val arrived = target != null && arrival is ArrivalCheck.Inside
+    val pending = state.pendingStops()
+
+    val presentation = when {
+        openFailed -> NavigationPresentationState(
+            statusMessage = "Não foi possível abrir o Google Maps",
+            statusDetail = "Instale ou atualize o Google Maps e tente de novo.",
+            canRetry = target != null
+        )
+        arrived -> NavigationPresentationState(
+            statusMessage = "Você chegou a ${target?.name}",
+            statusDetail = "Faça o check-in quando estiver com o cliente."
+        )
+        else -> NavigationPresentationState(
+            statusMessage = NavigationMode.NO_KEY_MESSAGE,
+            statusDetail = "Siga a ordem da rota. As distâncias são em linha reta.",
+            canRetry = target != null
+        )
+    }
+
+    Box(modifier = modifier.background(MinumColors.Page)) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = MinumSpacing.ScreenHorizontal,
+                end = MinumSpacing.ScreenHorizontal,
+                top = NoKeyBannerSpace,
+                bottom = with(density) { bottomPanelPx.toDp() } + MinumSpacing.Lg
+            ),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
+        ) {
+            item {
+                Text("Ordem da rota", style = MinumTextStyles.SectionTitle, color = MinumColors.Dark)
+            }
+            itemsIndexed(pending, key = { _, stop -> stop.customer.id }) { index, stop ->
+                val from = if (index == 0) here else pending[index - 1].customer.navigationCoordinate
+                val leg = from?.let { StraightLine.meters(it, stop.customer.navigationCoordinate) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MinumStopBadge(
+                        order = index + 1,
+                        role = if (stop.customer.id == target?.id) MinumStopRole.Start else MinumStopRole.Neutral
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stop.customer.name, style = MinumTextStyles.CardTitle, color = MinumColors.Dark)
+                        Text(
+                            text = leg?.let(StraightLine::label) ?: "Aguardando o GPS",
+                            style = MinumTextStyles.Help,
+                            color = MinumColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        NavigationGuidanceOverlay(
+            presentation = presentation,
+            destinationName = target?.name,
+            pendingStopCount = pending.size,
+            onNextStop = onNextStop,
+            onShowPendingStops = onShowPendingStops,
+            onStopNavigation = onStopNavigation,
+            onRetry = { target?.let { openFailed = !ExternalIntents.navigate(context, it.navigationCoordinate) } },
+            onBottomPanelHeightChange = { bottomPanelPx = it },
+            modifier = Modifier.fillMaxSize(),
+            retryLabel = "Abrir no Google Maps",
+            showMetrics = false,
+            straightLineLabel = when {
+                target == null -> null
+                distanceToTarget != null -> StraightLine.label(distanceToTarget)
+                else -> "Aguardando o GPS para medir a distância"
+            },
+            onCheckIn = target?.takeIf { arrived }?.let { customer -> { onStopMarkerClick(customer) } }
+        )
+    }
+}
+
+/** Espaco do aviso do topo sobre a lista. */
+private val NoKeyBannerSpace = 132.dp

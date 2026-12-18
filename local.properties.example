@@ -4,7 +4,9 @@
 
 # Chave do Google Cloud usada pelo calculo de rota, pelo mapa e pela navegacao.
 # Ative nela: Routes API, Maps SDK for Android e Navigation SDK (com faturamento).
-# Vazia: o app abre e funciona, sem navegacao nem calculo de rota pelo Google.
+# Vazia: o app abre e funciona. A navegacao mostra "Navegacao indisponivel: chave
+# do Google nao configurada", segue a ordem da rota, mede a distancia em linha reta
+# e oferece "Abrir no Google Maps".
 # A chave fica embutida no APK: restrinja-a no Google Cloud por pacote e SHA-1.
 GOOGLE_MAPS_API_KEY=
 
@@ -12,9 +14,10 @@ GOOGLE_MAPS_API_KEY=
 ROUTES_PROVIDER=google
 
 # Onde o vendedor e guiado ate cada parada:
-# maps (padrao): abre o app Google Maps, sem custo por destino;
-# app: navegacao dentro do app pelo Navigation SDK, cobrada por destino.
-NAV_MODE=maps
+# app (padrao): navegacao dentro do app pelo Navigation SDK, cobrada por destino
+#   (o mesmo destino nunca e enviado duas vezes);
+# maps: abre o app Google Maps, sem custo por destino e sem precisar de chave.
+NAV_MODE=app
 
 # So vale com NAV_MODE=app: true faz o carro andar sozinho pela rota (teste no emulador).
 NAV_SIMULATE=false

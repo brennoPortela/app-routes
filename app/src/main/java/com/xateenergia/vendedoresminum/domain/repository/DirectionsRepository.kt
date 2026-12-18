@@ -16,4 +16,7 @@ interface DirectionsRepository {
     val maxCoordinates: Int
 
     suspend fun getDrivingRoute(points: List<Coordinate>): RoadRoute
+
+    /** false quando falta configuracao (por exemplo, a chave do Google): o app segue sem a rota pelas ruas. */
+    suspend fun isConfigured(): Boolean = true
 }

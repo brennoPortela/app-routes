@@ -121,6 +121,8 @@ import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
 import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
 import com.xateenergia.vendedoresminum.presentation.vocabulary.RouteVocabulary
 import com.xateenergia.vendedoresminum.presentation.vocabulary.StatusLabel
+import com.xateenergia.vendedoresminum.shared.navigation.NavigationMode
+import com.xateenergia.vendedoresminum.shared.navigation.StraightLine
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -139,7 +141,7 @@ fun VisitMapScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showCustomerPicker by remember { mutableStateOf(false) }
-    val navigationMode = remember(context) { NavigationMode.fromConfig(context) }
+    val navigationMode = remember(context) { navigationModeFromConfig(context) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -258,8 +260,8 @@ fun VisitMapScreen(
 
     if (state.isNavigationActive) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (navigationMode == NavigationMode.InApp) {
-                GoogleNavigationExperience(
+            when (navigationMode) {
+                NavigationMode.IN_APP -> GoogleNavigationExperience(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     onStopNavigation = viewModel::requestNavigationFinish,
@@ -267,8 +269,15 @@ fun VisitMapScreen(
                     onShowPendingStops = viewModel::showPendingStops,
                     onStopMarkerClick = viewModel::openAttendance
                 )
-            } else {
-                MapsAppNavigationExperience(
+                NavigationMode.MAPS_APP -> MapsAppNavigationExperience(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                    onStopNavigation = viewModel::requestNavigationFinish,
+                    onNextStop = viewModel::navigateToNextStop,
+                    onShowPendingStops = viewModel::showPendingStops,
+                    onStopMarkerClick = viewModel::openAttendance
+                )
+                NavigationMode.NO_KEY -> NoKeyNavigationExperience(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     onStopNavigation = viewModel::requestNavigationFinish,
@@ -1130,7 +1139,13 @@ internal fun NavigationGuidanceOverlay(
     onBottomPanelHeightChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
     retryLabel: String = "Tentar de novo",
-    showMetrics: Boolean = true
+    showMetrics: Boolean = true,
+    /** Sem a Routes API: distancia ate a parada, sempre dita "em linha reta". */
+    straightLineLabel: String? = null,
+    /** Ao chegar: check-in em destaque. So abre a ficha se o vendedor tocar. */
+    onCheckIn: (() -> Unit)? = null,
+    /** Alternativa discreta: abre a parada no app Google Maps. */
+    onOpenInMaps: (() -> Unit)? = null
 ) {
     val hasActiveDestination = !destinationName.isNullOrBlank()
     val hasAnotherStop = hasActiveDestination && pendingStopCount > 1
@@ -1255,6 +1270,19 @@ internal fun NavigationGuidanceOverlay(
                     }
                 }
 
+                straightLineLabel?.let { label ->
+                    Text(text = label, style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+                }
+
+                if (onCheckIn != null) {
+                    MinumButton(
+                        text = "Fazer check-in",
+                        onClick = onCheckIn,
+                        icon = Icons.Default.Navigation,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 if (showMetrics) {
                 MinumDivider()
 
@@ -1294,12 +1322,20 @@ internal fun NavigationGuidanceOverlay(
                     )
                 }
 
-                MinumTextButton(
-                    text = "Encerrar navegação",
-                    onClick = onStopNavigation,
-                    danger = true,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    MinumTextButton(
+                        text = "Encerrar navegação",
+                        onClick = onStopNavigation,
+                        danger = true
+                    )
+                    if (onOpenInMaps != null && hasActiveDestination) {
+                        MinumTextButton(text = "Abrir no Google Maps", onClick = onOpenInMaps)
+                    }
+                }
             }
         }
     }
@@ -1368,9 +1404,12 @@ private fun ResultHeader(
         }
 
         MinumKpiRow {
+            val straightLine = state.straightLineDistanceMeters.takeIf { routeDistance == null }
             MinumKpiCard(
-                label = "Distância",
-                value = routeDistance?.let(::formatDistance) ?: MinumMissingValue,
+                label = if (straightLine != null) "Distância em linha reta" else "Distância",
+                value = routeDistance?.let(::formatDistance)
+                    ?: straightLine?.let(StraightLine::formatDistance)
+                    ?: MinumMissingValue,
                 modifier = Modifier.weight(1f)
             )
             MinumKpiCard(
@@ -1427,7 +1466,8 @@ private fun ResultHeader(
         MinumButton(
             text = "Iniciar navegação",
             onClick = onStartNavigation,
-            enabled = state.roadRoutePoints.size > 1 && !state.isRouteLoading,
+            // A rota pelas ruas e so desenho: sem chave, a navegacao segue a ordem da rota.
+            enabled = state.optimizedStops.isNotEmpty() && !state.isRouteLoading,
             variant = MinumButtonVariant.Secondary,
             icon = Icons.Default.Navigation,
             modifier = Modifier.fillMaxWidth()

@@ -15,6 +15,7 @@ import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
 import com.xateenergia.vendedoresminum.data.repository.SharedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.shared.navigation.StraightLine
 import com.xateenergia.vendedoresminum.shared.visit.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
@@ -557,6 +558,21 @@ class VisitPlanningViewModel @Inject constructor(
         }
 
         roadRouteJob = viewModelScope.launch {
+            if (!directionsRepository.isConfigured()) {
+                // Sem chave do Google: nada de erro na tela; a rota segue a ordem
+                // escolhida e a distancia aparece como "em linha reta".
+                _state.update {
+                    it.copy(
+                        roadRoutePoints = emptyList(),
+                        roadRouteDistanceMeters = null,
+                        roadRouteDurationSeconds = null,
+                        straightLineDistanceMeters = StraightLine.totalMeters(routeCoordinates),
+                        routeInstructions = emptyList(),
+                        isRouteLoading = false
+                    )
+                }
+                return@launch
+            }
             _state.update { it.copy(isRouteLoading = true, message = null) }
             runCatching {
                 directionsRepository.getDrivingRoute(routeCoordinates)
@@ -566,6 +582,7 @@ class VisitPlanningViewModel @Inject constructor(
                         roadRoutePoints = roadRoute.points,
                         roadRouteDistanceMeters = roadRoute.distanceMeters,
                         roadRouteDurationSeconds = roadRoute.durationSeconds,
+                        straightLineDistanceMeters = null,
                         routeInstructions = roadRoute.instructions,
                         isRouteLoading = false
                     )
@@ -1432,6 +1449,8 @@ data class VisitUiState(
     val roadRoutePoints: List<Coordinate> = emptyList(),
     val roadRouteDistanceMeters: Double? = null,
     val roadRouteDurationSeconds: Double? = null,
+    /** Sem a Routes API (sem chave): soma dos trechos em linha reta, na ordem da rota. */
+    val straightLineDistanceMeters: Double? = null,
     val routeInstructions: List<RouteInstruction> = emptyList(),
     val isNavigationActive: Boolean = false,
     val navigationWaypoints: List<Coordinate> = emptyList(),
