@@ -7,7 +7,14 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
+import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +56,8 @@ import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
+import com.xateenergia.vendedoresminum.shared.navigation.DestinationGuard
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.ceil
@@ -67,6 +76,40 @@ private const val DISTANCE_THRESHOLD_METERS = 50
  */
 @Composable
 internal fun VisitMap(
+    state: VisitUiState,
+    modifier: Modifier,
+    onMapClick: (Coordinate) -> Unit,
+    onMarkerClick: (Long) -> Unit
+) {
+    val context = LocalContext.current
+    val hasGoogleKey = remember(context) { context.getString(R.string.google_maps_api_key).isNotBlank() }
+    if (!hasGoogleKey) {
+        // Sem chave o Maps SDK nao desenha o mapa (e pode falhar ao abrir):
+        // o resto da tela continua funcionando.
+        MapUnavailable(modifier)
+        return
+    }
+    GoogleVisitMap(state, modifier, onMapClick, onMarkerClick)
+}
+
+@Composable
+private fun MapUnavailable(modifier: Modifier) {
+    Box(
+        modifier = modifier.background(MinumColors.Track),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "Mapa indisponível: chave do Google não configurada",
+            style = MinumTextStyles.Help,
+            color = MinumColors.TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(MinumSpacing.Xl)
+        )
+    }
+}
+
+@Composable
+private fun GoogleVisitMap(
     state: VisitUiState,
     modifier: Modifier,
     onMapClick: (Coordinate) -> Unit,
@@ -183,8 +226,18 @@ internal data class NavigationPresentationState(
     val remainingDistanceMeters: Double? = null,
     val remainingDurationSeconds: Double? = null,
     val isRouteReady: Boolean = false,
-    val canRetry: Boolean = false
+    val canRetry: Boolean = false,
+    /** Chegou a parada: aviso sem bloquear, com o check-in em destaque. */
+    val hasArrived: Boolean = false
 )
+
+/**
+ * Sessao de navegacao do app inteiro (sobrevive a tela girando): guarda o
+ * destino ja enviado ao Navigation SDK para nunca cobrar o mesmo duas vezes.
+ */
+internal object NavigationSession {
+    val guard = DestinationGuard()
+}
 
 /**
  * Navegacao guiada pelo Navigation SDK do Google. O SDK desenha a rota, fala as
@@ -225,6 +278,12 @@ internal fun GoogleNavigationExperience(
 
     val navigationTarget = state.optimizedStops
         .firstOrNull { it.customer.id == state.navigationTargetCustomerId }
+    val targetCoordinate = navigationTarget?.customer?.navigationCoordinate
+    // So a parada e o ponto definem o destino; a posicao do vendedor nao entra,
+    // senao cada atualizacao do GPS mandaria (e cobraria) um destino novo.
+    val targetKey = navigationTarget?.let { stop ->
+        DestinationGuard.keyFor(stop.customer.id.toString(), stop.customer.navigationCoordinate)
+    }
 
     LaunchedEffect(navigationView) {
         // O painel do app cobre a parte de baixo; o cartao de chegada e o
@@ -269,11 +328,16 @@ internal fun GoogleNavigationExperience(
         }
         onDispose {
             disposed = true
-            navigator?.let { activeNavigator ->
-                activeNavigator.stopGuidance()
-                activeNavigator.clearDestinations()
-                activeNavigator.simulator.unsetUserLocation()
-                activeNavigator.cleanup()
+            // Tela girando: o Google continua guiando e o destino nao e reenviado.
+            val keepGuiding = activity?.isChangingConfigurations == true
+            if (!keepGuiding) {
+                navigator?.let { activeNavigator ->
+                    activeNavigator.stopGuidance()
+                    activeNavigator.clearDestinations()
+                    activeNavigator.simulator.unsetUserLocation()
+                    activeNavigator.cleanup()
+                }
+                NavigationSession.guard.release()
             }
             navigator = null
         }
@@ -294,9 +358,10 @@ internal fun GoogleNavigationExperience(
             activeNavigator.simulator.unsetUserLocation()
             presentation = presentation.copy(
                 statusMessage = "Você chegou" + (event.waypoint?.title?.let { " a $it" } ?: ""),
-                statusDetail = "Toque no marcador da parada para registrar o atendimento.",
+                statusDetail = "Faça o check-in quando estiver com o cliente.",
                 remainingDistanceMeters = 0.0,
-                remainingDurationSeconds = 0.0
+                remainingDurationSeconds = 0.0,
+                hasArrived = true
             )
         }
         activeNavigator.addRemainingTimeOrDistanceChangedListener(
@@ -313,16 +378,31 @@ internal fun GoogleNavigationExperience(
 
     // Um destino por vez: a parada atual escolhida pelo ViewModel. Cada destino
     // enviado ao Google conta na cobranca do Navigation SDK.
-    LaunchedEffect(navigator, state.navigationWaypoints) {
+    LaunchedEffect(navigator, targetKey) {
         val activeNavigator = navigator ?: return@LaunchedEffect
-        val target = state.navigationWaypoints.lastOrNull()
-        if (state.navigationWaypoints.size < 2 || target == null) {
+        val target = targetCoordinate
+        if (targetKey == null || target == null) {
             activeNavigator.stopGuidance()
             activeNavigator.clearDestinations()
             activeNavigator.simulator.unsetUserLocation()
+            NavigationSession.guard.release()
             presentation = NavigationPresentationState(
                 statusMessage = "Nenhuma parada ativa",
                 statusDetail = "Escolha uma pendência para continuar"
+            )
+            return@LaunchedEffect
+        }
+
+        if (!NavigationSession.guard.claim(targetKey)) {
+            // Mesmo destino (tela girou, app voltou do fundo, toque repetido):
+            // o Google ja esta guiando ate ele; nada e enviado nem cobrado de novo.
+            val timeAndDistance = activeNavigator.currentTimeAndDistance
+            presentation = NavigationPresentationState(
+                statusMessage = null,
+                statusDetail = null,
+                remainingDistanceMeters = timeAndDistance?.meters?.toDouble(),
+                remainingDurationSeconds = timeAndDistance?.seconds?.toDouble(),
+                isRouteReady = true
             )
             return@LaunchedEffect
         }
@@ -356,6 +436,7 @@ internal fun GoogleNavigationExperience(
                 isRouteReady = true
             )
         } else {
+            NavigationSession.guard.release()
             presentation = routeErrorPresentation(status)
         }
     }
@@ -415,7 +496,12 @@ internal fun GoogleNavigationExperience(
             onStopNavigation = onStopNavigation,
             onRetry = { attempt++ },
             onBottomPanelHeightChange = { overlayBottomPx = it },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            onCheckIn = navigationTarget?.customer
+                ?.takeIf { presentation.hasArrived }
+                ?.let { customer -> { currentOnStopMarkerClick(customer) } },
+            // Plano B discreto, tambem quando a navegacao do app falha.
+            onOpenInMaps = targetCoordinate?.let { point -> { ExternalIntents.navigate(context, point); Unit } }
         )
     }
 }
