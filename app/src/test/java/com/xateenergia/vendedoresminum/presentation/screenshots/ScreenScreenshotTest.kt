@@ -10,6 +10,33 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
+import com.xateenergia.vendedoresminum.presentation.screens.devtools.DevToolsContent
+import com.xateenergia.vendedoresminum.presentation.screens.devtools.DevToolsUiState
+import com.xateenergia.vendedoresminum.presentation.screens.visit.AbsencePanel
+import com.xateenergia.vendedoresminum.presentation.screens.visit.AttendancePhoto
+import com.xateenergia.vendedoresminum.presentation.screens.visit.NoKeyNavigationExperience
+import com.xateenergia.vendedoresminum.presentation.screens.visit.PausedRoutePanel
+import com.xateenergia.vendedoresminum.presentation.screens.visit.PendingStopsSheet
+import com.xateenergia.vendedoresminum.presentation.screens.visit.SkipStopSheet
+import com.xateenergia.vendedoresminum.shared.field.FieldStopState
+import com.xateenergia.vendedoresminum.shared.field.StopSyncState
+import com.xateenergia.vendedoresminum.shared.route.RouteStop
+import com.xateenergia.vendedoresminum.shared.visit.StopPhase
+import com.xateenergia.vendedoresminum.shared.visit.StopProgress
+import com.xateenergia.vendedoresminum.shared.visit.StopReason
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.core.app.ActivityOptionsCompat
+import com.xateenergia.vendedoresminum.presentation.screens.devtools.TestStopCard
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
@@ -79,6 +106,8 @@ class ScreenScreenshotTest(private val width: Width) {
             MinumTheme {
                 CompositionLocalProvider(
                     LocalMinumInlineSheets provides true,
+                    // Sem Activity no Paparazzi: um registro falso deixa o microfone e a camera visiveis.
+                    LocalActivityResultRegistryOwner provides NoOpResultRegistryOwner,
                     // Horário fixo: o "Tempo no cliente" não pode depender do dia em que o teste roda.
                     LocalMinumClock provides { ScreenshotFixtures.NOW_MILLIS }
                 ) {
@@ -89,6 +118,17 @@ class ScreenScreenshotTest(private val width: Width) {
     }
 
     private val noop: () -> Unit = {}
+
+    private object NoOpResultRegistryOwner : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) = Unit
+        }
+    }
 
     @Test
     fun splash() = shot("01_splash") { SplashScreen(onFinished = noop) }
@@ -186,16 +226,30 @@ class ScreenScreenshotTest(private val width: Width) {
     @Test
     fun attendancePreCheckIn() = attendanceShot("08_parada_antes_do_checkin", AttendancePanelMode.PRE_CHECK_IN)
 
+    /** Texto curto: check-out cinza e a dica do que falta. */
     @Test
-    fun attendanceInProgress() = attendanceShot("09_parada_em_visita", AttendancePanelMode.IN_PROGRESS)
+    fun attendanceCheckOutDisabled() = attendanceShot(
+        "09_checkout_cinza", AttendancePanelMode.IN_PROGRESS,
+        draft = "Cliente pediu"
+    )
 
+    /** Texto valido e duas fotos: check-out verde. */
     @Test
-    fun attendanceCheckout() = attendanceShot("10_parada_registrar_resultado", AttendancePanelMode.POST_CHECK_OUT)
+    fun attendanceCheckOutEnabled() = attendanceShot(
+        "10_checkout_verde", AttendancePanelMode.IN_PROGRESS,
+        draft = "Responsável gostou da proposta e pediu retorno na sexta com a simulação.",
+        photos = listOf(AttendancePhoto("f1", "/nao/existe/1.jpg"), AttendancePhoto("f2", "/nao/existe/2.jpg"))
+    )
 
     @Test
     fun attendanceReturnList() = attendanceShot("11_parada_historico_de_visitas", AttendancePanelMode.RETURN_LIST)
 
-    private fun attendanceShot(name: String, mode: AttendancePanelMode) = shot(name) {
+    private fun attendanceShot(
+        name: String,
+        mode: AttendancePanelMode,
+        draft: String = "",
+        photos: List<AttendancePhoto> = emptyList()
+    ) = shot(name) {
         val active = when (mode) {
             AttendancePanelMode.IN_PROGRESS ->
                 ScreenshotFixtures.attendance(VisitAttendanceStatus.IN_PROGRESS, checkInMinutesAgo = 18)
@@ -223,10 +277,10 @@ class ScreenScreenshotTest(private val width: Width) {
                 isSaving = false,
                 onDismiss = noop,
                 onStartCheckIn = noop,
-                onCheckout = noop,
                 onNewCheckIn = noop,
                 onCall = noop,
-                onSaveOutcome = { _, _, _, _, _, _ -> }
+                draftFeedback = draft,
+                photos = photos
             )
         }
     }
@@ -279,6 +333,160 @@ class ScreenScreenshotTest(private val width: Width) {
             onMapModeChange = {},
             onOnlyActiveByDefaultChange = {},
             onClearAllData = noop
+        )
+    }
+
+    @Test
+    fun absence() = shot("17_ausencia") {
+        Box(modifier = Modifier.fillMaxSize().background(MinumColors.Page)) {
+            MinumBottomSheet(
+                eyebrow = "Visita não realizada",
+                title = ScreenshotFixtures.customers[0].name,
+                subtitle = "Sem cronômetro: a ausência não conta tempo no cliente.",
+                onDismiss = noop
+            ) {
+                AbsencePanel(
+                    isSaving = false,
+                    onCancel = noop,
+                    onConfirm = { _, _ -> },
+                    initialReason = StopReason.OTHER
+                )
+            }
+        }
+    }
+
+    @Test
+    fun skipStop() = shot("18_pular_parada") {
+        Box(modifier = Modifier.fillMaxSize().background(MinumColors.Page)) {
+            SkipStopSheet(
+                stopName = ScreenshotFixtures.customers[2].name,
+                onDismiss = noop,
+                onSkip = { _, _ -> },
+                onPause = noop,
+                initialReason = StopReason.PLACE_CLOSED
+            )
+        }
+    }
+
+    @Test
+    fun pausedRoute() = shot("19_rota_pausada") {
+        Box(modifier = Modifier.fillMaxSize().background(MinumColors.Page)) {
+            PausedRoutePanel(
+                nextStopName = ScreenshotFixtures.customers[2].name,
+                pendingStopCount = 3,
+                onResume = noop,
+                onStopNavigation = noop
+            )
+        }
+    }
+
+    /** Pendências com a fila de envio: enviado, pendente (sem internet) e rascunho. */
+    @Test
+    fun pendingStopsAndQueue() = shot("20_pendencias_e_fila") {
+        Box(modifier = Modifier.fillMaxSize().background(MinumColors.Page)) {
+            PendingStopsSheet(
+                state = navigationState(),
+                onDismiss = noop,
+                onNavigateToStop = {},
+                onPauseRoute = noop
+            )
+        }
+    }
+
+    @Test
+    fun noKeyNavigation() = shot("21_navegacao_sem_chave") {
+        NoKeyNavigationExperience(
+            state = navigationState(),
+            modifier = Modifier.fillMaxSize(),
+            onStopNavigation = noop,
+            onNextStop = noop,
+            onShowPendingStops = noop,
+            onStopMarkerClick = {}
+        )
+    }
+
+    /** Modo de teste: parada parcial (só medidor e kWh) e a fila com falha simulada. */
+    @Test
+    fun testModeQueue() = shot("22_modo_teste_fila") {
+        val here = ScreenshotFixtures.origin
+        DevToolsContent(
+            state = DevToolsUiState(
+                stops = listOf(
+                    FieldStopState(
+                        stop = RouteStop(id = "t1", order = 1, coordinate = here, customerName = "Padaria Pão Dourado", reference = "Portão azul"),
+                        progress = StopProgress(phase = StopPhase.VISITED),
+                        sync = StopSyncState.SENT
+                    ),
+                    FieldStopState(
+                        stop = RouteStop(id = "t2", order = 2, coordinate = here, meterCode = "MED-0042", consumptionKwh = 1250.0),
+                        progress = StopProgress(phase = StopPhase.ABSENT, reason = StopReason.PLACE_CLOSED),
+                        sync = StopSyncState.PENDING
+                    ),
+                    FieldStopState(
+                        stop = RouteStop(id = "t3", order = 3, coordinate = here, customerName = "Farmácia Vida Plena"),
+                        progress = StopProgress(phase = StopPhase.CHECKED_IN, checkInAtMillis = ScreenshotFixtures.NOW_MILLIS),
+                        sync = StopSyncState.LOCAL_DRAFT
+                    )
+                ),
+                simulateFailure = true
+            ),
+            onBack = noop,
+            snackbarHostState = remember { SnackbarHostState() },
+            onLoadSampleRoute = noop,
+            onAddStopHere = noop,
+            onPastedCoordinateChange = {},
+            onAddStopFromPasted = noop,
+            onSimulateFailureChange = {},
+            onSendNow = noop,
+            onMarkAbsent = {}
+        )
+    }
+
+    /** Parada parcial: sem nome, só medidor e kWh; a tela mostra o que falta. */
+    @Test
+    fun partialStops() = shot("23_parada_parcial") {
+        val here = ScreenshotFixtures.origin
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MinumColors.Page)
+                .padding(MinumSpacing.ScreenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg)
+        ) {
+            listOf(
+                FieldStopState(
+                    stop = RouteStop(id = "p1", order = 4, coordinate = here, meterCode = "MED-0042", consumptionKwh = 1250.0),
+                    progress = StopProgress(),
+                    sync = null
+                ),
+                FieldStopState(
+                    stop = RouteStop(id = "p2", order = 5, coordinate = here, reference = "Galpão ao lado do posto"),
+                    progress = StopProgress(phase = StopPhase.SKIPPED, reason = StopReason.ADDRESS_NOT_FOUND),
+                    sync = null
+                ),
+                FieldStopState(
+                    stop = RouteStop(id = "p3", order = 6, coordinate = here),
+                    progress = StopProgress(phase = StopPhase.ABSENT, reason = StopReason.CLIENT_ABSENT),
+                    sync = StopSyncState.PENDING
+                )
+            ).forEach { TestStopCard(item = it, enabled = true, onMarkAbsent = noop) }
+        }
+    }
+
+    /** Rota em andamento: 1ª visitada (enviada), 2ª ausente (pendente de envio), 3ª é o destino. */
+    private fun navigationState(): VisitUiState {
+        val stops = ScreenshotFixtures.optimized
+        return VisitUiState(
+            optimizedStops = stops,
+            isNavigationActive = true,
+            navigationTargetCustomerId = stops[2].customer.id,
+            currentLocation = ScreenshotFixtures.origin,
+            stopVisitStatuses = mapOf(stops[0].customer.id to "visited", stops[1].customer.id to "not_visited"),
+            stopSyncStates = mapOf(
+                stops[0].customer.id to StopSyncState.SENT,
+                stops[1].customer.id to StopSyncState.PENDING,
+                stops[2].customer.id to StopSyncState.LOCAL_DRAFT
+            )
         )
     }
 

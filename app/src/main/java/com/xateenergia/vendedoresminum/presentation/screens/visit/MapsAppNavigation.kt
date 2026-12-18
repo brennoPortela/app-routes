@@ -243,5 +243,5 @@ internal fun NoKeyNavigationExperience(
     }
 }
 
-/** Espaco do aviso do topo sobre a lista. */
-private val NoKeyBannerSpace = 132.dp
+/** Espaco do aviso do topo (ate 3 linhas, detalhe e o botao do Maps) sobre a lista. */
+private val NoKeyBannerSpace = 224.dp

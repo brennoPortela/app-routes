@@ -324,7 +324,11 @@ private fun VisitSessionSheet(
             },
             supportingText = {
                 Text(
-                    text = "${feedbackCheck.characterCount}/${VisitFeedbackRules.MIN_CHARACTERS} letras ou números",
+                    text = if (feedbackCheck.isValid) {
+                        "${feedbackCheck.characterCount} letras ou números"
+                    } else {
+                        "${feedbackCheck.characterCount}/${VisitFeedbackRules.MIN_CHARACTERS} letras ou números"
+                    },
                     color = MinumColors.TextSecondary
                 )
             },
@@ -522,7 +526,8 @@ internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> U
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = CHECK_OUT_BUTTON_HEIGHT),
-        shape = RoundedCornerShape(MinumRadii.Control),
+        // Pilula, como os outros botoes do app.
+        shape = RoundedCornerShape(MinumRadii.Pill),
         colors = ButtonDefaults.buttonColors(
             containerColor = MinumColors.Primary,
             contentColor = MinumColors.OnPrimary,
@@ -541,12 +546,13 @@ internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> U
 
 /** Ausencia: motivo obrigatorio; "Outro" exige texto; sem cronometro. */
 @Composable
-private fun AbsencePanel(
+internal fun AbsencePanel(
     isSaving: Boolean,
     onCancel: (() -> Unit)?,
-    onConfirm: (StopReason, String?) -> Unit
+    onConfirm: (StopReason, String?) -> Unit,
+    initialReason: StopReason? = null
 ) {
-    var reason by remember { mutableStateOf<StopReason?>(null) }
+    var reason by remember { mutableStateOf(initialReason) }
     var note by remember { mutableStateOf("") }
     val problem = reason?.problemWith(note)
 
@@ -641,12 +647,19 @@ private fun PhotoThumbnail(filePath: String) {
             .background(MinumColors.Track),
         contentAlignment = Alignment.Center
     ) {
-        bitmap?.let {
+        val loaded = bitmap
+        if (loaded != null) {
             Image(
-                bitmap = it,
+                bitmap = loaded,
                 contentDescription = "Foto da visita",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.PhotoCamera,
+                contentDescription = "Foto da visita",
+                tint = MinumColors.TextDisabled
             )
         }
     }

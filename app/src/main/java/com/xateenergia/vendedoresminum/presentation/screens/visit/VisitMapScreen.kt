@@ -331,7 +331,7 @@ fun VisitMapScreen(
                 )
             }
             if (showSkipDialog && targetName != null) {
-                SkipStopDialog(
+                SkipStopSheet(
                     stopName = targetName,
                     onDismiss = { showSkipDialog = false },
                     onSkip = { reason, note ->
@@ -457,7 +457,7 @@ fun VisitMapScreen(
  * parada, por isso o vendedor pode fazer um novo check-in sem perder o primeiro.
  */
 @Composable
-private fun PendingStopsSheet(
+internal fun PendingStopsSheet(
     state: VisitUiState,
     onDismiss: () -> Unit,
     onNavigateToStop: (Long) -> Unit,
@@ -1241,7 +1241,7 @@ internal fun NavigationGuidanceOverlay(
                         text = statusMessage,
                         style = MinumTextStyles.SheetTitle,
                         color = MinumColors.OnPrimary,
-                        maxLines = 2,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     presentation.statusDetail?.let { detail ->
@@ -1253,14 +1253,15 @@ internal fun NavigationGuidanceOverlay(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-                if (presentation.canRetry) {
-                    MinumButton(
-                        text = retryLabel,
-                        onClick = onRetry,
-                        variant = MinumButtonVariant.Secondary,
-                        size = MinumButtonSize.Small
-                    )
+                    // Abaixo do texto, para o aviso caber inteiro em 360 dp.
+                    if (presentation.canRetry) {
+                        MinumButton(
+                            text = retryLabel,
+                            onClick = onRetry,
+                            variant = MinumButtonVariant.Secondary,
+                            size = MinumButtonSize.Small
+                        )
+                    }
                 }
             }
         }
@@ -1346,12 +1347,12 @@ internal fun NavigationGuidanceOverlay(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
                 ) {
+                    // Sem icone: em 360 dp o texto cabe inteiro.
                     MinumButton(
                         text = "Pendências",
                         onClick = onShowPendingStops,
                         enabled = pendingStopCount > 0,
                         variant = MinumButtonVariant.Outline,
-                        icon = Icons.Default.Route,
                         modifier = Modifier.weight(1f)
                     )
                     MinumButton(
