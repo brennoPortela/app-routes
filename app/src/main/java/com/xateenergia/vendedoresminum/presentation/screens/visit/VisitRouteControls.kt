@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.xateenergia.vendedoresminum.presentation.components.MinumBottomSheet
 import com.xateenergia.vendedoresminum.presentation.components.MinumButton
 import com.xateenergia.vendedoresminum.presentation.components.MinumButtonVariant
 import com.xateenergia.vendedoresminum.presentation.components.MinumEyebrow
@@ -90,65 +88,64 @@ internal fun PausedRoutePanel(
  * ausencia; "Outro" exige texto). Oferece pausar no lugar de pular.
  */
 @Composable
-internal fun SkipStopDialog(
+internal fun SkipStopSheet(
     stopName: String,
     onDismiss: () -> Unit,
     onSkip: (StopReason, String?) -> Unit,
-    onPause: () -> Unit
+    onPause: () -> Unit,
+    initialReason: StopReason? = null
 ) {
-    var reason by remember { mutableStateOf<StopReason?>(null) }
+    var reason by remember { mutableStateOf(initialReason) }
     var note by remember { mutableStateOf("") }
     val problem = reason?.problemWith(note)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MinumColors.Surface,
-        title = { Text("Pular $stopName?", style = MinumTextStyles.SheetTitle) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-            ) {
-                Text("Por que vai pular esta parada?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
-                StopReason.entries.forEach { option ->
-                    MinumFilterChip(
-                        label = option.label,
-                        selected = reason == option,
-                        onClick = { reason = option }
-                    )
-                }
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text(if (reason?.requiresNote == true) "Explique o motivo" else "Observação (opcional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 2,
-                    maxLines = 4,
-                    shape = RoundedCornerShape(MinumRadii.Control),
-                    colors = MinumTextFieldDefaults.colors()
+    MinumBottomSheet(
+        eyebrow = "Pular parada",
+        title = stopName,
+        subtitle = "A parada volta para as pendências. Nada é apagado.",
+        onDismiss = onDismiss
+    ) {
+        Text("Por que vai pular esta parada?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
+        Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
+            StopReason.entries.forEach { option ->
+                MinumFilterChip(
+                    label = option.label,
+                    selected = reason == option,
+                    onClick = { reason = option }
                 )
-                Text(
-                    text = when {
-                        reason == null -> "Escolha um motivo"
-                        problem != null -> problem
-                        else -> "A parada volta para as pendências."
-                    },
-                    style = MinumTextStyles.Help,
-                    color = MinumColors.TextSecondary
-                )
-                MinumTextButton(text = "Prefiro pausar a rota", onClick = onPause)
             }
-        },
-        confirmButton = {
-            MinumButton(
-                text = "Pular parada",
-                onClick = { reason?.let { onSkip(it, note.trim().takeIf(String::isNotEmpty)) } },
-                enabled = reason != null && problem == null,
-                variant = MinumButtonVariant.Primary
-            )
-        },
-        dismissButton = {
-            MinumTextButton(text = "Cancelar", onClick = onDismiss)
         }
-    )
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text(if (reason?.requiresNote == true) "Explique o motivo" else "Observação (opcional)") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4,
+            shape = RoundedCornerShape(MinumRadii.Control),
+            colors = MinumTextFieldDefaults.colors()
+        )
+        Text(
+            text = when {
+                reason == null -> "Escolha um motivo"
+                problem != null -> problem
+                else -> "Tudo certo para pular."
+            },
+            style = MinumTextStyles.Help,
+            color = MinumColors.TextSecondary
+        )
+        MinumButton(
+            text = "Pular parada",
+            onClick = { reason?.let { onSkip(it, note.trim().takeIf(String::isNotEmpty)) } },
+            enabled = reason != null && problem == null,
+            modifier = Modifier.fillMaxWidth()
+        )
+        MinumButton(
+            text = "Prefiro pausar a rota",
+            onClick = onPause,
+            variant = MinumButtonVariant.Outline,
+            modifier = Modifier.fillMaxWidth()
+        )
+        MinumTextButton(text = "Cancelar", onClick = onDismiss)
+    }
 }

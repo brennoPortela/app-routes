@@ -541,12 +541,13 @@ internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> U
 
 /** Ausencia: motivo obrigatorio; "Outro" exige texto; sem cronometro. */
 @Composable
-private fun AbsencePanel(
+internal fun AbsencePanel(
     isSaving: Boolean,
     onCancel: (() -> Unit)?,
-    onConfirm: (StopReason, String?) -> Unit
+    onConfirm: (StopReason, String?) -> Unit,
+    initialReason: StopReason? = null
 ) {
-    var reason by remember { mutableStateOf<StopReason?>(null) }
+    var reason by remember { mutableStateOf(initialReason) }
     var note by remember { mutableStateOf("") }
     val problem = reason?.problemWith(note)
 

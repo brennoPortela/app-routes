@@ -331,7 +331,7 @@ fun VisitMapScreen(
                 )
             }
             if (showSkipDialog && targetName != null) {
-                SkipStopDialog(
+                SkipStopSheet(
                     stopName = targetName,
                     onDismiss = { showSkipDialog = false },
                     onSkip = { reason, note ->
@@ -457,7 +457,7 @@ fun VisitMapScreen(
  * parada, por isso o vendedor pode fazer um novo check-in sem perder o primeiro.
  */
 @Composable
-private fun PendingStopsSheet(
+internal fun PendingStopsSheet(
     state: VisitUiState,
     onDismiss: () -> Unit,
     onNavigateToStop: (Long) -> Unit,

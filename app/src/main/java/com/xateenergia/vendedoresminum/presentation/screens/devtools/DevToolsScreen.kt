@@ -61,6 +61,34 @@ fun DevToolsScreen(
         }
     }
 
+    DevToolsContent(
+        state = state,
+        onBack = onBack,
+        snackbarHostState = snackbarHostState,
+        onLoadSampleRoute = viewModel::loadSampleRoute,
+        onAddStopHere = viewModel::addStopAtCurrentLocation,
+        onPastedCoordinateChange = viewModel::onPastedCoordinateChange,
+        onAddStopFromPasted = viewModel::addStopFromPastedCoordinate,
+        onSimulateFailureChange = viewModel::setSimulateFailure,
+        onSendNow = viewModel::sendNow,
+        onMarkAbsent = viewModel::markAbsent
+    )
+}
+
+/** Conteudo do modo de teste, sem ViewModel (usado tambem nas capturas). */
+@Composable
+internal fun DevToolsContent(
+    state: DevToolsUiState,
+    onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    onLoadSampleRoute: () -> Unit,
+    onAddStopHere: () -> Unit,
+    onPastedCoordinateChange: (String) -> Unit,
+    onAddStopFromPasted: () -> Unit,
+    onSimulateFailureChange: (Boolean) -> Unit,
+    onSendNow: () -> Unit,
+    onMarkAbsent: (String) -> Unit
+) {
     AppScaffold(
         title = "Modo de teste",
         onBack = onBack,
@@ -84,20 +112,20 @@ fun DevToolsScreen(
                 MinumCardHeader(title = "Paradas de teste", help = "Carregue o exemplo ou crie paradas onde quiser.")
                 MinumButton(
                     text = "Carregar rota de exemplo",
-                    onClick = viewModel::loadSampleRoute,
+                    onClick = onLoadSampleRoute,
                     enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 MinumButton(
                     text = "Criar parada onde estou",
-                    onClick = viewModel::addStopAtCurrentLocation,
+                    onClick = onAddStopHere,
                     variant = MinumButtonVariant.Outline,
                     enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = state.pastedCoordinate,
-                    onValueChange = viewModel::onPastedCoordinateChange,
+                    onValueChange = onPastedCoordinateChange,
                     label = { Text("Coordenadas ou link do Google Maps") },
                     placeholder = { Text("-3.7319, -38.5267") },
                     singleLine = true,
@@ -107,7 +135,7 @@ fun DevToolsScreen(
                 )
                 MinumButton(
                     text = "Criar parada nessas coordenadas",
-                    onClick = viewModel::addStopFromPastedCoordinate,
+                    onClick = onAddStopFromPasted,
                     variant = MinumButtonVariant.Outline,
                     enabled = !state.isBusy && state.pastedCoordinate.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
@@ -128,7 +156,7 @@ fun DevToolsScreen(
                         .toggleable(
                             value = state.simulateFailure,
                             role = Role.Switch,
-                            onValueChange = viewModel::setSimulateFailure
+                            onValueChange = onSimulateFailureChange
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Md)
@@ -156,7 +184,7 @@ fun DevToolsScreen(
                 }
                 MinumButton(
                     text = "Enviar agora",
-                    onClick = viewModel::sendNow,
+                    onClick = onSendNow,
                     variant = MinumButtonVariant.Secondary,
                     enabled = !state.isBusy && pending > 0,
                     loading = state.isBusy,
@@ -172,7 +200,7 @@ fun DevToolsScreen(
                 )
             }
             state.stops.forEach { item ->
-                TestStopCard(item = item, enabled = !state.isBusy, onMarkAbsent = { viewModel.markAbsent(item.stop.id) })
+                TestStopCard(item = item, enabled = !state.isBusy, onMarkAbsent = { onMarkAbsent(item.stop.id) })
             }
         }
     }

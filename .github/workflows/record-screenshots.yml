@@ -1,0 +1,46 @@
+name: Gravar capturas de tela (360 e 411 dp)
+
+# Regrava as capturas do Paparazzi no Linux e faz commit delas no próprio
+# branch. Só roda quando a mensagem do commit traz [gravar-capturas], para
+# ninguém sobrescrever as imagens aprovadas sem querer.
+on:
+  push:
+    branches: [ "campo/**" ]
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    if: contains(github.event.head_commit.message, '[gravar-capturas]')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar o Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Configurar cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Gravar as capturas
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:recordPaparazziDebug
+
+      - name: Fazer commit das capturas
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A app/src/test/snapshots/images
+          if git diff --cached --quiet; then
+            echo "Nenhuma captura mudou."
+          else
+            git commit -m "test(capturas): regrava as capturas de 360 e 411 dp"
+            git push
+          fi
