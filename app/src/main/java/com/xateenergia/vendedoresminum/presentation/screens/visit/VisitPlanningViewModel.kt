@@ -15,7 +15,18 @@ import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
 import com.xateenergia.vendedoresminum.data.repository.SharedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.VisitAttendanceRepository
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.shared.field.FieldVisitRepository
+import com.xateenergia.vendedoresminum.shared.field.PhotoResult
+import com.xateenergia.vendedoresminum.shared.field.StopSyncState
 import com.xateenergia.vendedoresminum.shared.navigation.StraightLine
+import com.xateenergia.vendedoresminum.shared.route.RouteStop
+import com.xateenergia.vendedoresminum.shared.visit.StopEvent
+import com.xateenergia.vendedoresminum.shared.visit.StopPhase
+import com.xateenergia.vendedoresminum.shared.visit.StopReason
+import com.xateenergia.vendedoresminum.utils.PhotoCompressor
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.xateenergia.vendedoresminum.shared.visit.VisitFeedbackRules
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
@@ -55,7 +66,8 @@ class VisitPlanningViewModel @Inject constructor(
     private val sharedRouteRepository: SharedRouteRepository,
     private val visitAttendanceRepository: VisitAttendanceRepository,
     private val settingsRepository: SettingsRepository,
-    private val fusedLocationProviderClient: FusedLocationProviderClient
+    private val fusedLocationProviderClient: FusedLocationProviderClient,
+    private val fieldVisitRepository: FieldVisitRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(VisitUiState())
@@ -817,6 +829,9 @@ class VisitPlanningViewModel @Inject constructor(
             showMessage("Inicie a navegacao para registrar um atendimento.")
             return
         }
+        loadAttendanceExtras(current.activeAttendance?.let { active ->
+            current.customerForAttendance(active.customerId)
+        } ?: customer)
 
         val active = current.activeAttendance
         when {
@@ -905,6 +920,12 @@ class VisitPlanningViewModel @Inject constructor(
 
         viewModelScope.launch {
             visitAttendanceRepository.save(attendance)
+            // O cronometro vem do horario gravado: sobrevive a fechar o app.
+            runCatching {
+                ensureFieldStop(_state.value, customer)?.let { (fieldRouteId, fieldStopId) ->
+                    fieldVisitRepository.apply(fieldRouteId, fieldStopId, StopEvent.CheckIn(now))
+                }
+            }
             _state.update {
                 it.copy(
                     activeAttendance = attendance,
@@ -913,6 +934,7 @@ class VisitPlanningViewModel @Inject constructor(
                     message = null
                 )
             }
+            loadAttendanceExtras(customer)
         }
     }
 
@@ -1141,6 +1163,7 @@ class VisitPlanningViewModel @Inject constructor(
 
     private fun markNavigationStarted() {
         observeAttendancesForActiveRoute(restoreOpenPanel = true)
+        observeFieldSync()
         startRouteTelemetryIfPossible()
         val sharedRouteId = _state.value.activeSharedRouteId
         val localRouteId = _state.value.activeRouteId
@@ -1264,6 +1287,308 @@ class VisitPlanningViewModel @Inject constructor(
                         activeAttendance = openAttendance,
                         attendanceCustomerId = openAttendance.customerId,
                         attendancePanelMode = openAttendance.toPanelMode()
+                    )
+                }
+            }
+        }
+    }
+
+    // ===== Atendimento em campo (ficha unica, rascunho, fotos, ausencia, pausa) =====
+
+    private var fieldSyncJob: Job? = null
+
+    /** Parada correspondente no banco do campo; null fora de uma rota ativa. */
+    private fun fieldStopOf(current: VisitUiState, customer: Customer): Pair<String, String>? {
+        val routeId = telemetryRouteId(current) ?: return null
+        val stopId = current.telemetryStopId(customer) ?: return null
+        return routeId to stopId
+    }
+
+    /** Garante a parada no banco do campo (a ordem e os dados vem da rota atual). */
+    private suspend fun ensureFieldStop(current: VisitUiState, customer: Customer): Pair<String, String>? {
+        val (routeId, stopId) = fieldStopOf(current, customer) ?: return null
+        val order = current.optimizedStops.indexOfFirst { it.customer.id == customer.id }.let { if (it < 0) 0 else it + 1 }
+        fieldVisitRepository.importRoute(
+            routeId,
+            listOf(
+                RouteStop(
+                    id = stopId,
+                    order = order,
+                    coordinate = customer.navigationCoordinate,
+                    customerName = customer.name,
+                    address = customer.address,
+                    phone = customer.phone
+                )
+            )
+        )
+        return routeId to stopId
+    }
+
+    /** Carrega o rascunho e as fotos da parada ao abrir a ficha. */
+    private fun loadAttendanceExtras(customer: Customer) {
+        val stop = fieldStopOf(_state.value, customer) ?: return
+        viewModelScope.launch {
+            val draft = fieldVisitRepository.draftOf(stop.first, stop.second)?.feedback.orEmpty()
+            _state.update { it.copy(attendanceDraft = draft) }
+        }
+        observeAttendancePhotos(stop)
+    }
+
+    private var photosJob: Job? = null
+
+    private fun observeAttendancePhotos(stop: Pair<String, String>) {
+        photosJob?.cancel()
+        photosJob = viewModelScope.launch {
+            fieldVisitRepository.observePhotos(stop.first, stop.second).collect { photos ->
+                _state.update { state ->
+                    state.copy(attendancePhotos = photos.map { AttendancePhoto(it.id, it.filePath) })
+                }
+            }
+        }
+    }
+
+    /** Autosave do texto da visita (digitado ou ditado). */
+    fun onAttendanceDraftChange(customer: Customer, text: String) {
+        _state.update { it.copy(attendanceDraft = text) }
+        viewModelScope.launch {
+            val stop = ensureFieldStop(_state.value, customer) ?: return@launch
+            fieldVisitRepository.saveDraft(stop.first, stop.second, text)
+        }
+    }
+
+    /** Foto tirada pela camera: comprime e guarda (ate 3 por parada). */
+    fun addAttendancePhoto(customer: Customer, filePath: String) {
+        viewModelScope.launch {
+            val stop = ensureFieldStop(_state.value, customer)
+            if (stop == null) {
+                File(filePath).delete()
+                return@launch
+            }
+            withContext(Dispatchers.IO) { PhotoCompressor.compressInPlace(File(filePath)) }
+            when (fieldVisitRepository.addPhoto(stop.first, stop.second, filePath)) {
+                is PhotoResult.Added -> Unit
+                PhotoResult.LimitReached -> {
+                    File(filePath).delete()
+                    showMessage("Limite de ${FieldVisitRepository.MAX_PHOTOS} fotos por parada.")
+                }
+                PhotoResult.StopClosed -> {
+                    File(filePath).delete()
+                    showMessage("Esta parada já foi encerrada.")
+                }
+            }
+        }
+    }
+
+    fun removeAttendancePhoto(photoId: String) {
+        val photo = _state.value.attendancePhotos.firstOrNull { it.id == photoId } ?: return
+        viewModelScope.launch {
+            fieldVisitRepository.removePhoto(photoId)
+            withContext(Dispatchers.IO) { File(photo.filePath).delete() }
+        }
+    }
+
+    /**
+     * Check-out com o feedback em um toque: fecha o tempo de permanencia, salva o
+     * atendimento, coloca na fila de envio e segue para a proxima parada.
+     */
+    fun completeVisit(customer: Customer, completion: VisitCompletion) {
+        val current = _state.value
+        val active = current.activeAttendance
+        val feedback = completion.feedback.trim()
+        val feedbackProblem = VisitFeedbackRules.check(feedback).problem
+        val nextAction = completion.nextAction.trim().takeIf { it.isNotBlank() }
+        val nextActionDate = completion.nextActionDueDate.trim().takeIf { it.isNotBlank() }
+        when {
+            active == null || active.customerId != customer.id -> {
+                showMessage("Faça o check-in antes do check-out.")
+                return
+            }
+            feedbackProblem != null -> {
+                showMessage(feedbackProblem)
+                return
+            }
+            nextActionDate != null && nextAction == null -> {
+                showMessage("Descreva o próximo passo antes de informar a data de revisita.")
+                return
+            }
+        }
+        active!!
+        val now = System.currentTimeMillis()
+        val location = current.currentLocation
+        val completed = active.copy(
+            status = VisitAttendanceStatus.VISITED,
+            checkOutAt = active.checkOutAt ?: now,
+            checkOutLocation = active.checkOutLocation ?: location,
+            checkOutAccuracyMeters = active.checkOutAccuracyMeters ?: current.currentLocationAccuracyMeters,
+            checkOutDistanceToCustomerMeters = active.checkOutDistanceToCustomerMeters
+                ?: location?.let { GeoUtils.haversineDistanceMeters(it, customer.coordinate) },
+            visitDurationSeconds = active.visitDurationSeconds ?: ((now - active.checkInAt) / 1_000L).coerceAtLeast(0L),
+            feedback = feedback,
+            commercialOutcome = completion.commercialOutcome?.takeIf { it.isNotBlank() },
+            nextAction = nextAction,
+            nextActionDueDate = nextActionDate,
+            updatedAt = now
+        )
+        finishAttendance(customer, completed) { routeId, stopId ->
+            if (fieldVisitRepository.progressOf(routeId, stopId).phase != StopPhase.CHECKED_IN) {
+                fieldVisitRepository.apply(routeId, stopId, StopEvent.CheckIn(active.checkInAt))
+            }
+            fieldVisitRepository.apply(routeId, stopId, StopEvent.CheckOut(feedback, completed.checkOutAt ?: now))
+        }
+    }
+
+    /**
+     * Ausencia (visita nao realizada): motivo obrigatorio, observacao opcional
+     * ("Outro" exige texto) e nenhum cronometro.
+     */
+    fun markAbsent(customer: Customer, reason: StopReason, note: String?) {
+        reason.problemWith(note)?.let { problem ->
+            showMessage(problem)
+            return
+        }
+        val current = _state.value
+        val active = current.activeAttendance?.takeIf { it.customerId == customer.id }
+        if (current.activeAttendance != null && active == null) {
+            showMessage(current.activeAttendance.pendingStepMessage("registrar outra ausência"))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val cleanNote = note?.trim()?.takeIf { it.isNotBlank() }
+        val base = active ?: run {
+            val routeId = telemetryRouteId(current)
+            val stopId = current.telemetryStopId(customer)
+            val location = current.currentLocation
+            if (routeId == null || stopId == null) {
+                showMessage("Nao foi possivel identificar a parada desta rota.")
+                return
+            }
+            if (location == null) {
+                showMessage("Aguardando sua localização. Ative o GPS e tente novamente.")
+                return
+            }
+            VisitAttendance(
+                id = UUID.randomUUID().toString(),
+                routeId = routeId,
+                stopId = stopId,
+                customerId = customer.id,
+                customerName = customer.name,
+                status = VisitAttendanceStatus.NOT_VISITED,
+                checkInAt = now,
+                checkInLocation = location,
+                checkInAccuracyMeters = current.currentLocationAccuracyMeters,
+                checkInDistanceToCustomerMeters = GeoUtils.haversineDistanceMeters(location, customer.coordinate),
+                updatedAt = now
+            )
+        }
+        val absent = base.copy(
+            status = VisitAttendanceStatus.NOT_VISITED,
+            checkOutAt = now,
+            // Ausencia nao tem permanencia.
+            visitDurationSeconds = null,
+            feedback = cleanNote ?: reason.label,
+            notVisitedReason = reason.wireValue,
+            updatedAt = now
+        )
+        finishAttendance(customer, absent) { routeId, stopId ->
+            fieldVisitRepository.apply(routeId, stopId, StopEvent.MarkAbsent(reason, cleanNote, now))
+        }
+    }
+
+    private fun finishAttendance(
+        customer: Customer,
+        attendance: VisitAttendance,
+        recordInField: suspend (routeId: String, stopId: String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(isSavingAttendance = true, message = null) }
+            runCatching {
+                visitAttendanceRepository.save(attendance)
+                ensureFieldStop(_state.value, customer)?.let { (routeId, stopId) -> recordInField(routeId, stopId) }
+            }.onSuccess {
+                photosJob?.cancel()
+                _state.update { state ->
+                    val advanced = state.copy(
+                        activeAttendance = null,
+                        attendanceCustomerId = null,
+                        attendancePanelMode = AttendancePanelMode.HIDDEN,
+                        attendanceDraft = "",
+                        attendancePhotos = emptyList(),
+                        isSavingAttendance = false,
+                        stopVisitStatuses = state.stopVisitStatuses + (customer.id to attendance.status.wireValue)
+                    ).advanceNavigationAfterAttendance(customer.id)
+                    val nextName = advanced.optimizedStops
+                        .firstOrNull { it.customer.id == advanced.navigationTargetCustomerId }
+                        ?.customer?.name
+                    advanced.copy(
+                        message = buildString {
+                            append("Atendimento de ${customer.name} salvo (pendente de envio).")
+                            append(nextName?.let { " Próxima parada: $it." } ?: " Não há outra parada pendente.")
+                        }
+                    )
+                }
+            }.onFailure { throwable ->
+                _state.update {
+                    it.copy(
+                        isSavingAttendance = false,
+                        message = throwable.message ?: "Nao foi possivel salvar o atendimento. Tente novamente."
+                    )
+                }
+            }
+        }
+    }
+
+    /** Pular a parada atual pede um motivo; durante o check-in nao da para pular. */
+    fun skipCurrentStop(reason: StopReason, note: String?) {
+        val current = _state.value
+        reason.problemWith(note)?.let { problem ->
+            showMessage(problem)
+            return
+        }
+        if (current.activeAttendance?.isOpen == true) {
+            showMessage("Faça o check-out ou registre a ausência antes de pular.")
+            return
+        }
+        val target = current.optimizedStops
+            .firstOrNull { it.customer.id == current.navigationTargetCustomerId }
+            ?.customer ?: return
+        if (current.nextAutomaticStop(afterCustomerId = target.id) == null) {
+            showMessage("Não há outra parada nova. Use Pendências para escolher um retorno.")
+            return
+        }
+        navigateToNextStop()
+        viewModelScope.launch {
+            val stop = ensureFieldStop(_state.value, target) ?: return@launch
+            fieldVisitRepository.apply(stop.first, stop.second, StopEvent.Skip(reason, note?.trim()))
+        }
+    }
+
+    /** Pausa a rota (para a navegacao e a cobranca); so fora do check-in. */
+    fun pauseRoute() {
+        val active = _state.value.activeAttendance
+        if (active?.status == VisitAttendanceStatus.IN_PROGRESS) {
+            showMessage("Faça o check-out ou registre a ausência antes de pausar a rota.")
+            return
+        }
+        _state.update { it.copy(isRoutePaused = true) }
+    }
+
+    fun resumeRoute() {
+        _state.update { it.copy(isRoutePaused = false) }
+    }
+
+    /** Situacao de envio de cada parada da rota ativa (rascunho, pendente, enviado). */
+    private fun observeFieldSync() {
+        val routeId = telemetryRouteId(_state.value) ?: return
+        fieldSyncJob?.cancel()
+        fieldSyncJob = viewModelScope.launch {
+            fieldVisitRepository.observeRoute(routeId).collect { fieldStops ->
+                _state.update { state ->
+                    val byStopId = fieldStops.associate { it.stop.id to it.sync }
+                    state.copy(
+                        stopSyncStates = state.optimizedStops.mapNotNull { stop ->
+                            val stopId = state.telemetryStopId(stop.customer) ?: return@mapNotNull null
+                            byStopId[stopId]?.let { stop.customer.id to it }
+                        }.toMap()
                     )
                 }
             }
@@ -1451,6 +1776,11 @@ data class VisitUiState(
     val roadRouteDurationSeconds: Double? = null,
     /** Sem a Routes API (sem chave): soma dos trechos em linha reta, na ordem da rota. */
     val straightLineDistanceMeters: Double? = null,
+    /** Rascunho do texto da visita, salvo no aparelho a cada pausa na digitacao. */
+    val attendanceDraft: String = "",
+    val attendancePhotos: List<AttendancePhoto> = emptyList(),
+    val isRoutePaused: Boolean = false,
+    val stopSyncStates: Map<Long, StopSyncState> = emptyMap(),
     val routeInstructions: List<RouteInstruction> = emptyList(),
     val isNavigationActive: Boolean = false,
     val navigationWaypoints: List<Coordinate> = emptyList(),
@@ -1475,6 +1805,10 @@ data class VisitUiState(
     val isRouteLoading: Boolean = false,
     val message: String? = null
 )
+
+/** A parada em navegacao ja tem desfecho (visita ou ausencia)? Entao "Proxima" nao pede motivo. */
+fun VisitUiState.currentTargetHasOutcome(): Boolean =
+    navigationTargetCustomerId?.let { stopVisitStatuses[it] != null } ?: true
 
 /** Apenas uma visita concluida conta para encerrar a rota como realizada. */
 fun VisitUiState.completedStopCount(): Int {

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
+import com.xateenergia.vendedoresminum.domain.model.VisitAttendanceStatus
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.EmptyState
@@ -142,6 +143,11 @@ fun VisitMapScreen(
     val context = LocalContext.current
     var showCustomerPicker by remember { mutableStateOf(false) }
     val navigationMode = remember(context) { navigationModeFromConfig(context) }
+    var showSkipDialog by remember { mutableStateOf(false) }
+    // Sem desfecho na parada atual, "Proxima" vira "pular" e pede o motivo.
+    val onNextStop = {
+        if (state.currentTargetHasOutcome()) viewModel.navigateToNextStop() else showSkipDialog = true
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -260,12 +266,20 @@ fun VisitMapScreen(
 
     if (state.isNavigationActive) {
         Box(modifier = Modifier.fillMaxSize()) {
-            when (navigationMode) {
+            val targetName = state.optimizedStops
+                .firstOrNull { it.customer.id == state.navigationTargetCustomerId }
+                ?.customer?.name
+            if (state.isRoutePaused) PausedRoutePanel(
+                nextStopName = targetName,
+                pendingStopCount = state.pendingStops().size,
+                onResume = viewModel::resumeRoute,
+                onStopNavigation = viewModel::requestNavigationFinish
+            ) else when (navigationMode) {
                 NavigationMode.IN_APP -> GoogleNavigationExperience(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     onStopNavigation = viewModel::requestNavigationFinish,
-                    onNextStop = viewModel::navigateToNextStop,
+                    onNextStop = onNextStop,
                     onShowPendingStops = viewModel::showPendingStops,
                     onStopMarkerClick = viewModel::openAttendance
                 )
@@ -273,7 +287,7 @@ fun VisitMapScreen(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     onStopNavigation = viewModel::requestNavigationFinish,
-                    onNextStop = viewModel::navigateToNextStop,
+                    onNextStop = onNextStop,
                     onShowPendingStops = viewModel::showPendingStops,
                     onStopMarkerClick = viewModel::openAttendance
                 )
@@ -281,7 +295,7 @@ fun VisitMapScreen(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
                     onStopNavigation = viewModel::requestNavigationFinish,
-                    onNextStop = viewModel::navigateToNextStop,
+                    onNextStop = onNextStop,
                     onShowPendingStops = viewModel::showPendingStops,
                     onStopMarkerClick = viewModel::openAttendance
                 )
@@ -305,19 +319,28 @@ fun VisitMapScreen(
                     isSaving = state.isSavingAttendance,
                     onDismiss = viewModel::closeAttendancePanel,
                     onStartCheckIn = { viewModel.startCustomerCheckIn(attendanceCustomer) },
-                    onCheckout = viewModel::checkoutActiveAttendance,
                     onNewCheckIn = { viewModel.startCustomerCheckIn(attendanceCustomer) },
                     onCall = { ExternalIntents.dial(context, attendanceCustomer.phone) },
-                    onSaveOutcome = { wasVisited, feedback, notVisitedReason, commercialOutcome, nextAction, nextActionDueDate ->
-                        viewModel.saveAttendanceOutcome(
-                            customer = attendanceCustomer,
-                            wasVisited = wasVisited,
-                            feedback = feedback,
-                            notVisitedReason = notVisitedReason,
-                            commercialOutcome = commercialOutcome,
-                            nextAction = nextAction,
-                            nextActionDueDate = nextActionDueDate
-                        )
+                    draftFeedback = state.attendanceDraft,
+                    photos = state.attendancePhotos,
+                    onDraftChange = { text -> viewModel.onAttendanceDraftChange(attendanceCustomer, text) },
+                    onPhotoCaptured = { path -> viewModel.addAttendancePhoto(attendanceCustomer, path) },
+                    onRemovePhoto = viewModel::removeAttendancePhoto,
+                    onCompleteVisit = { completion -> viewModel.completeVisit(attendanceCustomer, completion) },
+                    onMarkAbsent = { reason, note -> viewModel.markAbsent(attendanceCustomer, reason, note) }
+                )
+            }
+            if (showSkipDialog && targetName != null) {
+                SkipStopDialog(
+                    stopName = targetName,
+                    onDismiss = { showSkipDialog = false },
+                    onSkip = { reason, note ->
+                        showSkipDialog = false
+                        viewModel.skipCurrentStop(reason, note)
+                    },
+                    onPause = {
+                        showSkipDialog = false
+                        viewModel.pauseRoute()
                     }
                 )
             }
@@ -334,7 +357,11 @@ fun VisitMapScreen(
                 PendingStopsSheet(
                     state = state,
                     onDismiss = viewModel::dismissPendingStops,
-                    onNavigateToStop = viewModel::navigateToPendingStop
+                    onNavigateToStop = viewModel::navigateToPendingStop,
+                    onPauseRoute = {
+                        viewModel.dismissPendingStops()
+                        viewModel.pauseRoute()
+                    }
                 )
             }
         }
@@ -433,9 +460,17 @@ fun VisitMapScreen(
 private fun PendingStopsSheet(
     state: VisitUiState,
     onDismiss: () -> Unit,
-    onNavigateToStop: (Long) -> Unit
+    onNavigateToStop: (Long) -> Unit,
+    onPauseRoute: () -> Unit = {}
 ) {
     val pendingStops = state.pendingStops()
+    // Fila de envio: o vendedor ve o que ja saiu do aparelho e o que ainda espera internet.
+    val syncSummary = state.stopSyncStates.values
+        .groupingBy { it }
+        .eachCount()
+        .entries
+        .sortedBy { it.key.ordinal }
+        .joinToString(" · ") { (syncState, count) -> "${syncState.label}: $count" }
 
     MinumBottomSheet(
         eyebrow = "Navegação",
@@ -446,6 +481,9 @@ private fun PendingStopsSheet(
             MinumPill(text = MinumFormat.integer(pendingStops.size), tone = MinumTone.Mint, small = true, dot = false)
         }
     ) {
+        if (syncSummary.isNotEmpty()) {
+            Text(text = syncSummary, style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+        }
         if (pendingStops.isEmpty()) {
             MinumCallout(tone = MinumCalloutTone.Success, text = "Todas as paradas já receberam atendimento.")
         }
@@ -504,6 +542,9 @@ private fun PendingStopsSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+        if (state.activeAttendance?.status != VisitAttendanceStatus.IN_PROGRESS) {
+            MinumTextButton(text = "Pausar rota", onClick = onPauseRoute)
         }
     }
 }

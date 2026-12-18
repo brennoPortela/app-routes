@@ -1,0 +1,56 @@
+package com.xateenergia.vendedoresminum.utils
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
+
+/**
+ * Reduz a foto da camera antes de guardar: lado maior de ate 1600 px e JPEG 80.
+ * Uma foto de 4 MB vira algo perto de 300 KB, o que pesa menos no envio.
+ */
+object PhotoCompressor {
+    private const val MAX_SIDE = 1600
+    private const val QUALITY = 80
+
+    fun compressInPlace(file: File) {
+        if (!file.exists() || file.length() == 0L) return
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val largest = maxOf(bounds.outWidth, bounds.outHeight)
+        if (largest <= 0) return
+
+        var sample = 1
+        while (largest / (sample * 2) >= MAX_SIDE) sample *= 2
+        val decoded = BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: return
+
+        val scale = MAX_SIDE.toFloat() / maxOf(decoded.width, decoded.height)
+        val rotation = rotationOf(file)
+        val matrix = Matrix().apply {
+            if (scale < 1f) postScale(scale, scale)
+            if (rotation != 0f) postRotate(rotation)
+        }
+        val output = if (matrix.isIdentity) {
+            decoded
+        } else {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        }
+        file.outputStream().use { output.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+        if (output !== decoded) output.recycle()
+        decoded.recycle()
+    }
+
+    /** A camera grava a orientacao no EXIF; ao regravar, a rotacao vai para os pixels. */
+    private fun rotationOf(file: File): Float = when (
+        ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    ) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+        else -> 0f
+    }
+}

@@ -145,6 +145,9 @@ dependencies {
     // ===== Fila de envio (tenta de novo quando houver internet) =====
     implementation("androidx.work:work-runtime-ktx:2.11.2")
 
+    // ===== Fotos da visita (orientacao da camera ao comprimir) =====
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
+
     // ===== DataStore =====
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
