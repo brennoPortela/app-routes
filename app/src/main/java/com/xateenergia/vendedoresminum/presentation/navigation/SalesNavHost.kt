@@ -1,6 +1,8 @@
 package com.xateenergia.vendedoresminum.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -8,11 +10,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.xateenergia.vendedoresminum.presentation.screens.customer.CustomerDetailScreen
 import com.xateenergia.vendedoresminum.presentation.screens.customer.CustomerListScreen
+import com.xateenergia.vendedoresminum.presentation.screens.devtools.DevToolsScreen
 import com.xateenergia.vendedoresminum.presentation.screens.history.HistoryScreen
 import com.xateenergia.vendedoresminum.presentation.screens.home.HomeScreen
 import com.xateenergia.vendedoresminum.presentation.screens.myday.MyDayScreen
 import com.xateenergia.vendedoresminum.presentation.screens.settings.SettingsScreen
 import com.xateenergia.vendedoresminum.presentation.screens.visit.VisitMapScreen
+import com.xateenergia.vendedoresminum.utils.isDebuggableBuild
 
 /**
  * Navegacao do app. Nao ha login nesta etapa: o app abre direto no Inicio e
@@ -21,6 +25,9 @@ import com.xateenergia.vendedoresminum.presentation.screens.visit.VisitMapScreen
 @Composable
 fun SalesNavHost() {
     val navController = rememberNavController()
+    val context = LocalContext.current
+    // Modo de teste: so existe no APK de debug.
+    val devToolsAvailable = remember(context) { context.isDebuggableBuild() }
 
     NavHost(
         navController = navController,
@@ -85,7 +92,19 @@ fun SalesNavHost() {
             )
         }
         composable(Destinations.Settings) {
-            SettingsScreen(onBack = navController::popBackStack)
+            SettingsScreen(
+                onBack = navController::popBackStack,
+                onOpenDevTools = if (devToolsAvailable) {
+                    { navController.navigate(Destinations.DevTools) }
+                } else {
+                    null
+                }
+            )
+        }
+        if (devToolsAvailable) {
+            composable(Destinations.DevTools) {
+                DevToolsScreen(onBack = navController::popBackStack)
+            }
         }
         composable(Destinations.History) {
             HistoryScreen(onBack = navController::popBackStack)

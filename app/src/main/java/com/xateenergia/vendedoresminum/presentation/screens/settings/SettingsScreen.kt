@@ -55,6 +55,7 @@ private val MapModeOptions = listOf(MAP_MODE_NORMAL, MAP_MODE_SATELLITE)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
+    onOpenDevTools: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -65,7 +66,8 @@ fun SettingsScreen(
         onDefaultRadiusChange = viewModel::setDefaultRadius,
         onMapModeChange = viewModel::setMapMode,
         onOnlyActiveByDefaultChange = viewModel::setOnlyActiveByDefault,
-        onClearAllData = viewModel::clearAllData
+        onClearAllData = viewModel::clearAllData,
+        onOpenDevTools = onOpenDevTools
     )
 }
 
@@ -78,7 +80,9 @@ internal fun SettingsContent(
     onDefaultRadiusChange: (Double) -> Unit,
     onMapModeChange: (String) -> Unit,
     onOnlyActiveByDefaultChange: (Boolean) -> Unit,
-    onClearAllData: () -> Unit
+    onClearAllData: () -> Unit,
+    /** So no APK de debug; null esconde a entrada. */
+    onOpenDevTools: (() -> Unit)? = null
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showConfirmClear by rememberSaveable { mutableStateOf(false) }
@@ -180,6 +184,10 @@ internal fun SettingsContent(
                     style = MinumTextStyles.Help,
                     color = MinumColors.TextSecondary
                 )
+            }
+
+            if (onOpenDevTools != null) {
+                MinumTextButton(text = "Modo de teste (só no debug)", onClick = onOpenDevTools)
             }
         }
     }
