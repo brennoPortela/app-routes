@@ -1,0 +1,52 @@
+{
+  "route_id": "rota-teste",
+  "name": "Rota de teste (dados fictícios)",
+  "stops": [
+    {
+      "id": "teste-01",
+      "latitude": -3.7319,
+      "longitude": -38.5267,
+      "customer_name": "Mercadinho Exemplo",
+      "address": "Rua Fictícia, 100 - Centro",
+      "phone": "(85) 90000-0001",
+      "reference": "Ao lado da praça"
+    },
+    {
+      "id": "teste-02",
+      "latitude": -3.7352,
+      "longitude": -38.5210,
+      "customer_name": "Padaria Modelo",
+      "address": "Avenida Teste, 250",
+      "phone": "(85) 90000-0002"
+    },
+    {
+      "id": "teste-03",
+      "latitude": "-3,7401",
+      "longitude": "-38,5302",
+      "customer_name": "null",
+      "address": "",
+      "phone": "undefined",
+      "meter_code": "MED-4471",
+      "consumption_kwh": "312,5"
+    },
+    {
+      "id": "teste-04",
+      "latitude": -3.7288,
+      "longitude": -38.5339,
+      "reference": "Galpão azul sem placa"
+    },
+    {
+      "id": "teste-05",
+      "latitude": -3.7425,
+      "longitude": -38.5180,
+      "customer_name": "Oficina Demonstração",
+      "phone": "(85) 90000-0005",
+      "consumption_kwh": 1280
+    },
+    {
+      "id": "teste-06",
+      "customer_name": "Cliente sem coordenada (deve ser recusado)",
+      "address": "Rua Sem Ponto, 1"
+    }
+  ]
+}

@@ -141,6 +141,9 @@ dependencies {
     kapt("com.google.dagger:hilt-compiler:2.58")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
+    // ===== Fila de envio (tenta de novo quando houver internet) =====
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+
     // ===== DataStore =====
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 

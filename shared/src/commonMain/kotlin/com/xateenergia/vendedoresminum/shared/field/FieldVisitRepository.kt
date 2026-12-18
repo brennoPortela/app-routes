@@ -47,7 +47,9 @@ class FieldVisitRepository(
     private val photoDao: VisitPhotoDao,
     private val outboxDao: OutboxDao,
     private val now: () -> Long,
-    private val newId: () -> String
+    private val newId: () -> String,
+    /** Avisa quem agenda o envio (WorkManager) que ha item novo na fila. */
+    private val onOutboxChanged: () -> Unit = {}
 ) {
     suspend fun importRoute(routeId: String, stops: List<RouteStop>) {
         stopDao.upsertAll(stops.map { it.toEntity(routeId) })
@@ -156,6 +158,7 @@ class FieldVisitRepository(
                 updatedAtMillis = at
             )
         )
+        onOutboxChanged()
     }
 
     companion object {

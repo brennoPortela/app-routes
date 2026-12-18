@@ -41,6 +41,16 @@ A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Roo
 
 **Travamentos no teste em campo** (não há Crashlytics): com o celular no cabo, `adb logcat -b crash`. No build de debug o último travamento também fica salvo no aparelho (`CrashLog`).
 
+## Modo de teste (só no APK de debug)
+
+Em **Configurações → Modo de teste (só no debug)**:
+
+- **Carregar rota de exemplo:** paradas fictícias, completas e parciais, de `app/src/debug/assets/rota_exemplo.json`. Uma delas, sem coordenada, é recusada de propósito.
+- **Criar parada onde estou** ou **nas coordenadas coladas:** aceita `-3.7319, -38.5267` ou um link do Google Maps.
+- **Fila de envio:** o envio é simulado e confirma em cerca de 3 segundos. A chave "Simular falha no envio" deixa os itens pendentes, para testar a nova tentativa. Nada sai do aparelho.
+
+No APK de release esse modo não aparece e nada é enviado: o backend ainda não está conectado.
+
 ## Modelo de planilha
 
 A planilha precisa conter latitude e longitude. As demais colunas são opcionais.

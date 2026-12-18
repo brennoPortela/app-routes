@@ -14,6 +14,7 @@ object Destinations {
     const val SharedRoutes = "shared_routes"
     const val SharedRouteVisit = "shared_route_visit/{routeId}"
     const val CustomerDetail = "customer/{customerId}"
+    const val DevTools = "dev_tools"
 
     fun customerDetail(customerId: Long): String = "customer/$customerId"
     fun sharedRouteVisit(routeId: String): String = "shared_route_visit/$routeId"
