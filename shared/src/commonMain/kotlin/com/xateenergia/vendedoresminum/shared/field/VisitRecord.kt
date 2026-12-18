@@ -1,0 +1,72 @@
+package com.xateenergia.vendedoresminum.shared.field
+
+import com.xateenergia.vendedoresminum.shared.visit.StopPhase
+import com.xateenergia.vendedoresminum.shared.visit.StopProgress
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Resultado de uma parada encerrada, como fica guardado na fila de envio.
+ *
+ * E o registro interno do app. O formato que o backend vai receber ainda nao
+ * foi definido: o adaptador de envio converte este registro quando existir.
+ */
+@Serializable
+data class VisitRecord(
+    @SerialName("record_id") val recordId: String,
+    @SerialName("route_id") val routeId: String,
+    @SerialName("stop_id") val stopId: String,
+    /** "visited" (check-out com feedback) ou "absent" (visita nao realizada). */
+    val outcome: String,
+    @SerialName("check_in_at") val checkInAtMillis: Long? = null,
+    @SerialName("check_out_at") val checkOutAtMillis: Long? = null,
+    @SerialName("stay_seconds") val staySeconds: Long? = null,
+    val feedback: String? = null,
+    val reason: String? = null,
+    @SerialName("reason_note") val reasonNote: String? = null,
+    @SerialName("photo_ids") val photoIds: List<String> = emptyList(),
+    @SerialName("closed_at") val closedAtMillis: Long
+) {
+    fun toJson(): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        const val KIND = "visit_closed"
+
+        private val json = Json { encodeDefaults = true }
+
+        fun fromJson(value: String): VisitRecord = json.decodeFromString(serializer(), value)
+
+        /** Uma chave por parada: encerrar de novo a mesma parada nunca gera um segundo envio. */
+        fun keyFor(routeId: String, stopId: String): String = "visit:$routeId:$stopId"
+
+        /** null quando a parada ainda nao foi encerrada. */
+        fun from(
+            routeId: String,
+            stopId: String,
+            progress: StopProgress,
+            photoIds: List<String>
+        ): VisitRecord? {
+            val closedAt = progress.closedAtMillis ?: return null
+            val outcome = when (progress.phase) {
+                StopPhase.VISITED -> "visited"
+                StopPhase.ABSENT -> "absent"
+                else -> return null
+            }
+            return VisitRecord(
+                recordId = keyFor(routeId, stopId),
+                routeId = routeId,
+                stopId = stopId,
+                outcome = outcome,
+                checkInAtMillis = progress.checkInAtMillis.takeIf { outcome == "visited" },
+                checkOutAtMillis = progress.checkOutAtMillis,
+                staySeconds = progress.stayDurationSeconds,
+                feedback = progress.feedback,
+                reason = progress.reason?.wireValue,
+                reasonNote = progress.reasonNote,
+                photoIds = photoIds,
+                closedAtMillis = closedAt
+            )
+        }
+    }
+}
