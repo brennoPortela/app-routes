@@ -27,6 +27,16 @@ import com.xateenergia.vendedoresminum.shared.route.RouteStop
 import com.xateenergia.vendedoresminum.shared.visit.StopPhase
 import com.xateenergia.vendedoresminum.shared.visit.StopProgress
 import com.xateenergia.vendedoresminum.shared.visit.StopReason
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.core.app.ActivityOptionsCompat
+import com.xateenergia.vendedoresminum.presentation.screens.devtools.TestStopCard
+import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.xateenergia.vendedoresminum.domain.model.AttendancePanelMode
@@ -96,6 +106,8 @@ class ScreenScreenshotTest(private val width: Width) {
             MinumTheme {
                 CompositionLocalProvider(
                     LocalMinumInlineSheets provides true,
+                    // Sem Activity no Paparazzi: um registro falso deixa o microfone e a camera visiveis.
+                    LocalActivityResultRegistryOwner provides NoOpResultRegistryOwner,
                     // Horário fixo: o "Tempo no cliente" não pode depender do dia em que o teste roda.
                     LocalMinumClock provides { ScreenshotFixtures.NOW_MILLIS }
                 ) {
@@ -106,6 +118,17 @@ class ScreenScreenshotTest(private val width: Width) {
     }
 
     private val noop: () -> Unit = {}
+
+    private object NoOpResultRegistryOwner : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?
+            ) = Unit
+        }
+    }
 
     @Test
     fun splash() = shot("01_splash") { SplashScreen(onFinished = noop) }
@@ -417,6 +440,37 @@ class ScreenScreenshotTest(private val width: Width) {
             onSendNow = noop,
             onMarkAbsent = {}
         )
+    }
+
+    /** Parada parcial: sem nome, só medidor e kWh; a tela mostra o que falta. */
+    @Test
+    fun partialStops() = shot("23_parada_parcial") {
+        val here = ScreenshotFixtures.origin
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MinumColors.Page)
+                .padding(MinumSpacing.ScreenHorizontal),
+            verticalArrangement = Arrangement.spacedBy(MinumSpacing.Lg)
+        ) {
+            listOf(
+                FieldStopState(
+                    stop = RouteStop(id = "p1", order = 4, coordinate = here, meterCode = "MED-0042", consumptionKwh = 1250.0),
+                    progress = StopProgress(),
+                    sync = null
+                ),
+                FieldStopState(
+                    stop = RouteStop(id = "p2", order = 5, coordinate = here, reference = "Galpão ao lado do posto"),
+                    progress = StopProgress(phase = StopPhase.SKIPPED, reason = StopReason.ADDRESS_NOT_FOUND),
+                    sync = null
+                ),
+                FieldStopState(
+                    stop = RouteStop(id = "p3", order = 6, coordinate = here),
+                    progress = StopProgress(phase = StopPhase.ABSENT, reason = StopReason.CLIENT_ABSENT),
+                    sync = StopSyncState.PENDING
+                )
+            ).forEach { TestStopCard(item = it, enabled = true, onMarkAbsent = noop) }
+        }
     }
 
     /** Rota em andamento: 1ª visitada (enviada), 2ª ausente (pendente de envio), 3ª é o destino. */

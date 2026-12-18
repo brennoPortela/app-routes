@@ -207,7 +207,7 @@ internal fun DevToolsContent(
 }
 
 @Composable
-private fun TestStopCard(item: FieldStopState, enabled: Boolean, onMarkAbsent: () -> Unit) {
+internal fun TestStopCard(item: FieldStopState, enabled: Boolean, onMarkAbsent: () -> Unit) {
     MinumCard(modifier = Modifier.fillMaxWidth()) {
         Text("${item.stop.order}. ${item.stop.title}", style = MinumTextStyles.CardTitle)
         val details = buildList {
