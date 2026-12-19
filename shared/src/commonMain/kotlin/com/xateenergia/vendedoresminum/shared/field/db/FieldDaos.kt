@@ -57,11 +57,18 @@ interface VisitPhotoDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(photo: VisitPhotoEntity)
 
-    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis, id")
-    suspend fun getForStop(routeId: String, stopId: String): List<VisitPhotoEntity>
+    /** Fotos de uma tentativa da parada (o retorno ao cliente ausente comeca sem fotos). */
+    @Query(
+        "SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId AND attempt = :attempt " +
+            "ORDER BY createdAtMillis, id"
+    )
+    suspend fun getForAttempt(routeId: String, stopId: String, attempt: Int): List<VisitPhotoEntity>
 
-    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis, id")
-    fun observeForStop(routeId: String, stopId: String): Flow<List<VisitPhotoEntity>>
+    @Query(
+        "SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId AND attempt = :attempt " +
+            "ORDER BY createdAtMillis, id"
+    )
+    fun observeForAttempt(routeId: String, stopId: String, attempt: Int): Flow<List<VisitPhotoEntity>>
 
     @Query("SELECT * FROM visit_photos WHERE id = :photoId")
     suspend fun get(photoId: String): VisitPhotoEntity?

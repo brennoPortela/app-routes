@@ -26,7 +26,9 @@ data class VisitRecord(
     val reason: String? = null,
     @SerialName("reason_note") val reasonNote: String? = null,
     @SerialName("photo_ids") val photoIds: List<String> = emptyList(),
-    @SerialName("closed_at") val closedAtMillis: Long
+    @SerialName("closed_at") val closedAtMillis: Long,
+    /** 1 na primeira ida; 2, 3... quando o vendedor volta a um cliente ausente. */
+    val attempt: Int = 1
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
@@ -37,8 +39,13 @@ data class VisitRecord(
 
         fun fromJson(value: String): VisitRecord = json.decodeFromString(serializer(), value)
 
-        /** Uma chave por parada: encerrar de novo a mesma parada nunca gera um segundo envio. */
-        fun keyFor(routeId: String, stopId: String): String = "visit:$routeId:$stopId"
+        /**
+         * Uma chave por tentativa: encerrar de novo a mesma tentativa nunca gera um
+         * segundo envio. A primeira tentativa mantem a chave antiga, sem sufixo, para
+         * nao duplicar o que ja estava na fila antes desta regra.
+         */
+        fun keyFor(routeId: String, stopId: String, attempt: Int = 1): String =
+            if (attempt <= 1) "visit:$routeId:$stopId" else "visit:$routeId:$stopId:$attempt"
 
         /** null quando a parada ainda nao foi encerrada. */
         fun from(
@@ -54,7 +61,7 @@ data class VisitRecord(
                 else -> return null
             }
             return VisitRecord(
-                recordId = keyFor(routeId, stopId),
+                recordId = keyFor(routeId, stopId, progress.attempt),
                 routeId = routeId,
                 stopId = stopId,
                 outcome = outcome,
@@ -65,7 +72,8 @@ data class VisitRecord(
                 reason = progress.reason?.wireValue,
                 reasonNote = progress.reasonNote,
                 photoIds = photoIds,
-                closedAtMillis = closedAt
+                closedAtMillis = closedAt,
+                attempt = progress.attempt
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.xateenergia.vendedoresminum.shared.field.db
 
+import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
@@ -20,8 +21,11 @@ import kotlinx.coroutines.Dispatchers
         VisitPhotoEntity::class,
         OutboxEntity::class
     ],
-    version = 1,
-    exportSchema = true
+    version = 2,
+    exportSchema = true,
+    // 1 -> 2: coluna "attempt" em stop_progress e visit_photos (retorno ao cliente
+    // ausente). Quem ja tinha dados fica na tentativa 1.
+    autoMigrations = [AutoMigration(from = 1, to = 2)]
 )
 @ConstructedBy(FieldDatabaseConstructor::class)
 abstract class FieldDatabase : RoomDatabase() {

@@ -10,7 +10,10 @@ enum class StopPhase(val wireValue: String) {
     ABSENT("absent"),
     SKIPPED("skipped");
 
-    /** Visitada ou ausente: a parada esta encerrada e nao muda mais. */
+    /**
+     * Visitada ou ausente: a tentativa esta encerrada e o resultado ja esta na fila.
+     * Visitada nao muda mais; ausente pode receber uma nova tentativa (ver [StopEvent.CheckIn]).
+     */
     val isFinal: Boolean get() = this == VISITED || this == ABSENT
 }
 
@@ -25,7 +28,12 @@ data class StopProgress(
     val feedback: String? = null,
     val reason: StopReason? = null,
     val reasonNote: String? = null,
-    val closedAtMillis: Long? = null
+    val closedAtMillis: Long? = null,
+    /**
+     * Tentativa atual, a partir de 1. Voltar a um cliente ausente abre a tentativa
+     * seguinte; cada tentativa encerrada gera o seu proprio registro na fila.
+     */
+    val attempt: Int = 1
 ) {
     /** Tempo de permanencia, so para visitas com check-in e check-out. */
     val stayDurationSeconds: Long?
@@ -54,6 +62,15 @@ data class StopProgress(
                 StopTransition.Changed(copy(phase = StopPhase.CHECKED_IN, checkInAtMillis = event.atMillis))
             // Duplo toque no check-in nao zera o cronometro.
             StopPhase.CHECKED_IN -> StopTransition.Unchanged
+            // Retorno ao cliente ausente: nova tentativa, do zero. A ausencia anterior
+            // continua na fila com a chave dela.
+            StopPhase.ABSENT -> StopTransition.Changed(
+                StopProgress(
+                    phase = StopPhase.CHECKED_IN,
+                    checkInAtMillis = event.atMillis,
+                    attempt = attempt + 1
+                )
+            )
             else -> StopTransition.Rejected("Esta parada já foi encerrada")
         }
 

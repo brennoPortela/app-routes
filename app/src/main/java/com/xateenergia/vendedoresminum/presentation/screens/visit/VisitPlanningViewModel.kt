@@ -941,8 +941,8 @@ class VisitPlanningViewModel @Inject constructor(
         checkInInFlight = true
         viewModelScope.launch {
             val started = runCatching {
-                // Primeiro a regra do campo: parada pulada volta para a rota; parada
-                // ja encerrada recusa. Antes o check-in era gravado so no aparelho e
+                // Primeiro a regra do campo: parada pulada volta para a rota; cliente
+                // ausente abre uma nova tentativa; parada visitada recusa. Antes o check-in era gravado so no aparelho e
                 // a visita nunca entrava na fila de envio.
                 ensureFieldStop(_state.value, customer)?.let { (fieldRouteId, fieldStopId) ->
                     if (fieldVisitRepository.progressOf(fieldRouteId, fieldStopId).phase == StopPhase.SKIPPED) {
