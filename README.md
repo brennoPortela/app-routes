@@ -37,7 +37,13 @@ A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Roo
 
 **Sem chave do Google** o app abre e funciona; só a navegação e o cálculo de rota pelo Google ficam indisponíveis. A chave do Maps/Navigation SDK fica embutida no APK (o SDK exige): a proteção real é restringi-la no Google Cloud pelo nome do pacote e pelo SHA-1 do certificado.
 
-**No GitHub Actions** o workflow `Build Android` roda os testes e publica como artefatos o APK de debug (`app-debug-apk`), as capturas de tela em 360 e 411 dp e o resultado dos testes. Com o secret `GOOGLE_MAPS_API_KEY` cadastrado, o APK sai com a chave.
+**No GitHub Actions** (todo push em `main` e `campo/**` e todo PR):
+
+- `Build Android`: testes do `:shared` e do `:app`; capturas de tela (360 e 411 dp) comparadas com as aprovadas em `app/src/test/snapshots/images`; Android Lint (erro novo derruba o build; avisos antigos ficam em `app/lint-baseline.xml`); APK de debug e build de release; esquema dos bancos (`app/schemas`, `shared/schemas`) conferido no Git; busca de segredos no histórico (gitleaks). Publica o APK de debug (`app-debug-apk`), o resultado dos testes e o relatório do Lint.
+- `Build KMP iOS`: testes do `:shared` no simulador do iOS e o framework do Kotlin.
+- O APK do CI sai **sem chave do Google**, de propósito: o repositório é público e qualquer pessoa logada pode baixar os artefatos e extrair a chave do APK.
+
+Arquivos gerados que ficam no Git são regravados pelo workflow `Gravar capturas…` quando a mensagem do commit (em `campo/**`) pede: `[gravar-capturas]`, `[gravar-esquema]` ou `[gravar-base-lint]`. O commit do robô não dispara o CI; depois dele, faça outro push.
 
 **Travamentos no teste em campo** (não há Crashlytics): com o celular no cabo, `adb logcat -b crash`. No build de debug o último travamento também fica salvo no aparelho (`CrashLog`).
 
