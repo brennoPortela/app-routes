@@ -74,10 +74,13 @@ jobs:
           [ -d shared/schemas ] && git add -A shared/schemas
           [ -d app/schemas ] && git add -A app/schemas
           [ -f app/lint-baseline.xml ] && git add app/lint-baseline.xml
+          echo "Arquivos alterados pelo build:"; git status --short
           if git diff --cached --quiet; then
             echo "Nada mudou."
           else
             git commit -m "chore(ci): grava arquivos gerados (capturas, esquema, lint)"
-            git pull --rebase
-            git push
+            # Sem pull: o build deixa arquivos alterados fora do commit e o rebase
+            # recusaria. Se o branch andou enquanto gravava, o push falha e basta
+            # rodar de novo.
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
