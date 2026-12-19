@@ -1,0 +1,621 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 8,
+    "identityHash": "858b6f90e3e6a5703e0669cd7c52b0d2",
+    "entities": [
+      {
+        "tableName": "customers",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `address` TEXT, `city` TEXT, `state` TEXT, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `phone` TEXT, `segment` TEXT, `status` TEXT, `notes` TEXT, `importedAt` INTEGER NOT NULL, `active` INTEGER NOT NULL, `opportunity` TEXT, `cnpjCpf` TEXT, `externalId` TEXT, `minumCode` TEXT, `odooLeadId` INTEGER, `odooExternalId` TEXT, `email` TEXT, `responsavel` TEXT, `ultimaAtualizacao` TEXT, `distributor` TEXT, `responsableSalesperson` TEXT, `tags` TEXT, `expectedRevenue` TEXT, `origem` TEXT, `pipelineStage` TEXT, `clientName` TEXT, `country` TEXT, `navigationLatitude` REAL, `navigationLongitude` REAL, `coordinatePrecisionLevel` TEXT, `coordinateStatus` TEXT, `coordinateSource` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "address",
+            "columnName": "address",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "city",
+            "columnName": "city",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "phone",
+            "columnName": "phone",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "segment",
+            "columnName": "segment",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "importedAt",
+            "columnName": "importedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "active",
+            "columnName": "active",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "opportunity",
+            "columnName": "opportunity",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cnpjCpf",
+            "columnName": "cnpjCpf",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "externalId",
+            "columnName": "externalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "minumCode",
+            "columnName": "minumCode",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "odooLeadId",
+            "columnName": "odooLeadId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "odooExternalId",
+            "columnName": "odooExternalId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "email",
+            "columnName": "email",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "responsavel",
+            "columnName": "responsavel",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ultimaAtualizacao",
+            "columnName": "ultimaAtualizacao",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "distributor",
+            "columnName": "distributor",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "responsableSalesperson",
+            "columnName": "responsableSalesperson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "tags",
+            "columnName": "tags",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "expectedRevenue",
+            "columnName": "expectedRevenue",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "origem",
+            "columnName": "origem",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pipelineStage",
+            "columnName": "pipelineStage",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "clientName",
+            "columnName": "clientName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "country",
+            "columnName": "country",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "navigationLatitude",
+            "columnName": "navigationLatitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "navigationLongitude",
+            "columnName": "navigationLongitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "coordinatePrecisionLevel",
+            "columnName": "coordinatePrecisionLevel",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coordinateStatus",
+            "columnName": "coordinateStatus",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coordinateSource",
+            "columnName": "coordinateSource",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_customers_latitude_longitude",
+            "unique": false,
+            "columnNames": [
+              "latitude",
+              "longitude"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_latitude_longitude` ON `${TABLE_NAME}` (`latitude`, `longitude`)"
+          },
+          {
+            "name": "index_customers_city",
+            "unique": false,
+            "columnNames": [
+              "city"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_city` ON `${TABLE_NAME}` (`city`)"
+          },
+          {
+            "name": "index_customers_state",
+            "unique": false,
+            "columnNames": [
+              "state"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_state` ON `${TABLE_NAME}` (`state`)"
+          },
+          {
+            "name": "index_customers_segment",
+            "unique": false,
+            "columnNames": [
+              "segment"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_segment` ON `${TABLE_NAME}` (`segment`)"
+          },
+          {
+            "name": "index_customers_status",
+            "unique": false,
+            "columnNames": [
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_status` ON `${TABLE_NAME}` (`status`)"
+          },
+          {
+            "name": "index_customers_email",
+            "unique": false,
+            "columnNames": [
+              "email"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_email` ON `${TABLE_NAME}` (`email`)"
+          },
+          {
+            "name": "index_customers_cnpjCpf",
+            "unique": false,
+            "columnNames": [
+              "cnpjCpf"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_customers_cnpjCpf` ON `${TABLE_NAME}` (`cnpjCpf`)"
+          }
+        ]
+      },
+      {
+        "tableName": "planned_routes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `mainCustomerName` TEXT, `mainLatitude` REAL NOT NULL, `mainLongitude` REAL NOT NULL, `radiusKm` REAL NOT NULL, `isCompleted` INTEGER NOT NULL, `notCompletedReason` TEXT, `createdAt` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mainCustomerName",
+            "columnName": "mainCustomerName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mainLatitude",
+            "columnName": "mainLatitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mainLongitude",
+            "columnName": "mainLongitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "radiusKm",
+            "columnName": "radiusKm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isCompleted",
+            "columnName": "isCompleted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notCompletedReason",
+            "columnName": "notCompletedReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_planned_routes_createdAt",
+            "unique": false,
+            "columnNames": [
+              "createdAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_planned_routes_createdAt` ON `${TABLE_NAME}` (`createdAt`)"
+          }
+        ]
+      },
+      {
+        "tableName": "planned_route_stops",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`routeId` INTEGER NOT NULL, `customerId` INTEGER NOT NULL, `orderIndex` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `visitStatus` TEXT NOT NULL, `feedback` TEXT, `feedbackAt` INTEGER, `feedbackLatitude` REAL, `feedbackLongitude` REAL, PRIMARY KEY(`routeId`, `customerId`), FOREIGN KEY(`routeId`) REFERENCES `planned_routes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`customerId`) REFERENCES `customers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "routeId",
+            "columnName": "routeId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customerId",
+            "columnName": "customerId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orderIndex",
+            "columnName": "orderIndex",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceMeters",
+            "columnName": "distanceMeters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "visitStatus",
+            "columnName": "visitStatus",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "feedback",
+            "columnName": "feedback",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "feedbackAt",
+            "columnName": "feedbackAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "feedbackLatitude",
+            "columnName": "feedbackLatitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "feedbackLongitude",
+            "columnName": "feedbackLongitude",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "routeId",
+            "customerId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_planned_route_stops_routeId",
+            "unique": false,
+            "columnNames": [
+              "routeId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_planned_route_stops_routeId` ON `${TABLE_NAME}` (`routeId`)"
+          },
+          {
+            "name": "index_planned_route_stops_customerId",
+            "unique": false,
+            "columnNames": [
+              "customerId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_planned_route_stops_customerId` ON `${TABLE_NAME}` (`customerId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "planned_routes",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "routeId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "customers",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "customerId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "visit_attendances",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `routeId` TEXT NOT NULL, `stopId` TEXT NOT NULL, `customerId` INTEGER NOT NULL, `customerName` TEXT NOT NULL, `status` TEXT NOT NULL, `checkInAt` INTEGER NOT NULL, `checkInLatitude` REAL NOT NULL, `checkInLongitude` REAL NOT NULL, `checkInAccuracyMeters` REAL, `checkInDistanceToCustomerMeters` REAL NOT NULL, `checkOutAt` INTEGER, `checkOutLatitude` REAL, `checkOutLongitude` REAL, `checkOutAccuracyMeters` REAL, `checkOutDistanceToCustomerMeters` REAL, `visitDurationSeconds` INTEGER, `feedback` TEXT, `notVisitedReason` TEXT, `commercialOutcome` TEXT, `nextAction` TEXT, `nextActionDueDate` TEXT, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "routeId",
+            "columnName": "routeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopId",
+            "columnName": "stopId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customerId",
+            "columnName": "customerId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customerName",
+            "columnName": "customerName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkInAt",
+            "columnName": "checkInAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkInLatitude",
+            "columnName": "checkInLatitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkInLongitude",
+            "columnName": "checkInLongitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkInAccuracyMeters",
+            "columnName": "checkInAccuracyMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "checkInDistanceToCustomerMeters",
+            "columnName": "checkInDistanceToCustomerMeters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkOutAt",
+            "columnName": "checkOutAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "checkOutLatitude",
+            "columnName": "checkOutLatitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "checkOutLongitude",
+            "columnName": "checkOutLongitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "checkOutAccuracyMeters",
+            "columnName": "checkOutAccuracyMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "checkOutDistanceToCustomerMeters",
+            "columnName": "checkOutDistanceToCustomerMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "visitDurationSeconds",
+            "columnName": "visitDurationSeconds",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "feedback",
+            "columnName": "feedback",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "notVisitedReason",
+            "columnName": "notVisitedReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "commercialOutcome",
+            "columnName": "commercialOutcome",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextAction",
+            "columnName": "nextAction",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextActionDueDate",
+            "columnName": "nextActionDueDate",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_visit_attendances_routeId",
+            "unique": false,
+            "columnNames": [
+              "routeId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_attendances_routeId` ON `${TABLE_NAME}` (`routeId`)"
+          },
+          {
+            "name": "index_visit_attendances_customerId",
+            "unique": false,
+            "columnNames": [
+              "customerId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_attendances_customerId` ON `${TABLE_NAME}` (`customerId`)"
+          },
+          {
+            "name": "index_visit_attendances_status",
+            "unique": false,
+            "columnNames": [
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_visit_attendances_status` ON `${TABLE_NAME}` (`status`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '858b6f90e3e6a5703e0669cd7c52b0d2')"
+    ]
+  }
+}
