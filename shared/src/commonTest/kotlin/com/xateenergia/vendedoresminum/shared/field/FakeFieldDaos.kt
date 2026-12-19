@@ -58,6 +58,7 @@ class FakePhotoDao : VisitPhotoDao {
     }
     override suspend fun getForStop(routeId: String, stopId: String) =
         rows.value.filter { it.routeId == routeId && it.stopId == stopId }.sortedBy { it.createdAtMillis }
+    override suspend fun get(photoId: String) = rows.value.firstOrNull { it.id == photoId }
     override fun observeForStop(routeId: String, stopId: String) =
         rows.map { all -> all.filter { it.routeId == routeId && it.stopId == stopId } }
     override suspend fun delete(photoId: String) {
@@ -72,7 +73,9 @@ class FakeOutboxDao : OutboxDao {
     }
     override suspend fun get(id: String) = rows.value[id]
     override suspend fun getByStatus(status: String, limit: Int) =
-        rows.value.values.filter { it.status == status }.sortedBy { it.createdAtMillis }.take(limit)
+        rows.value.values.filter { it.status == status }
+            .sortedWith(compareBy({ it.attempts }, { it.createdAtMillis }, { it.id }))
+            .take(limit)
     override fun observeRoute(routeId: String) = rows.map { all -> all.values.filter { it.routeId == routeId } }
     override fun observeCount(status: String) = rows.map { all -> all.values.count { it.status == status } }
     override suspend fun markSent(id: String, status: String, atMillis: Long) {

@@ -12,10 +12,10 @@ interface FieldStopDao {
     @Upsert
     suspend fun upsertAll(stops: List<FieldStopEntity>)
 
-    @Query("SELECT * FROM field_stops WHERE routeId = :routeId ORDER BY position")
+    @Query("SELECT * FROM field_stops WHERE routeId = :routeId ORDER BY position, stopId")
     fun observeRoute(routeId: String): Flow<List<FieldStopEntity>>
 
-    @Query("SELECT * FROM field_stops WHERE routeId = :routeId ORDER BY position")
+    @Query("SELECT * FROM field_stops WHERE routeId = :routeId ORDER BY position, stopId")
     suspend fun getRoute(routeId: String): List<FieldStopEntity>
 }
 
@@ -57,11 +57,14 @@ interface VisitPhotoDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(photo: VisitPhotoEntity)
 
-    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis")
+    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis, id")
     suspend fun getForStop(routeId: String, stopId: String): List<VisitPhotoEntity>
 
-    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis")
+    @Query("SELECT * FROM visit_photos WHERE routeId = :routeId AND stopId = :stopId ORDER BY createdAtMillis, id")
     fun observeForStop(routeId: String, stopId: String): Flow<List<VisitPhotoEntity>>
+
+    @Query("SELECT * FROM visit_photos WHERE id = :photoId")
+    suspend fun get(photoId: String): VisitPhotoEntity?
 
     @Query("DELETE FROM visit_photos WHERE id = :photoId")
     suspend fun delete(photoId: String)
@@ -76,7 +79,7 @@ interface OutboxDao {
     @Query("SELECT * FROM outbox WHERE id = :id")
     suspend fun get(id: String): OutboxEntity?
 
-    @Query("SELECT * FROM outbox WHERE status = :status ORDER BY createdAtMillis LIMIT :limit")
+    @Query("SELECT * FROM outbox WHERE status = :status ORDER BY attempts, createdAtMillis, id LIMIT :limit")
     suspend fun getByStatus(status: String, limit: Int): List<OutboxEntity>
 
     @Query("SELECT * FROM outbox WHERE routeId = :routeId")

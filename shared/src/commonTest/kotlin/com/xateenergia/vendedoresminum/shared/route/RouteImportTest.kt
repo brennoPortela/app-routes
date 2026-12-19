@@ -50,6 +50,25 @@ class RouteImportTest {
     }
 
     @Test
+    fun id_repetido_e_recusado_e_nao_apaga_a_parada_anterior() {
+        val route = importOk(
+            """
+            { "stops": [
+              { "id": "c1", "latitude": -3.73, "longitude": -38.52 },
+              { "id": "c1", "latitude": -3.74, "longitude": -38.53 },
+              { "latitude": -3.75, "longitude": -38.54 },
+              { "id": "parada-3", "latitude": -3.76, "longitude": -38.55 }
+            ] }
+            """
+        )
+
+        assertEquals(listOf("c1", "parada-3"), route.stops.map { it.id })
+        assertEquals(listOf(1, 2), route.stops.map { it.order })
+        assertEquals(listOf(2, 4), route.rejected.map { it.position })
+        assertEquals(Coordinate(-3.73, -38.52), route.stops.first().coordinate)
+    }
+
+    @Test
     fun arquivo_ilegivel_ou_sem_lista_e_invalido() {
         assertIs<RouteImportResult.Invalid>(RouteImport.parse("isto não é json"))
         assertIs<RouteImportResult.Invalid>(RouteImport.parse("""{ "route_id": "x" }"""))

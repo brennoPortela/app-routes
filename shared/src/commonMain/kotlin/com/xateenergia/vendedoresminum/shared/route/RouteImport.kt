@@ -48,6 +48,7 @@ object RouteImport {
 
         val stops = mutableListOf<RouteStop>()
         val rejected = mutableListOf<RejectedStop>()
+        val seenIds = mutableSetOf<String>()
         stopsElement.forEachIndexed { index, element ->
             val position = index + 1
             val item = element as? JsonObject
@@ -66,8 +67,14 @@ object RouteImport {
                 rejected += RejectedStop(position, "Coordenada inválida")
                 return@forEachIndexed
             }
+            // ID repetido apagaria a parada anterior no banco (mesma chave).
+            val id = item.text("id") ?: "parada-$position"
+            if (!seenIds.add(id)) {
+                rejected += RejectedStop(position, "ID repetido ($id)")
+                return@forEachIndexed
+            }
             stops += RouteStop(
-                id = item.text("id") ?: "parada-$position",
+                id = id,
                 order = stops.size + 1,
                 coordinate = coordinate,
                 customerName = item.text("customer_name", "name"),

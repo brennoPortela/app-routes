@@ -2,44 +2,64 @@ package com.xateenergia.vendedoresminum.shared.field
 
 import com.xateenergia.vendedoresminum.shared.field.db.OutboxDao
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class OutboxRunResult(val delivered: Int, val failed: Int)
 
 /**
- * Envia a fila uma vez, do mais antigo ao mais novo. Quem agenda as tentativas
- * (WorkManager no Android) chama [runOnce] quando houver internet.
+ * Envia a fila, do item com menos tentativas ao com mais (e do mais antigo ao
+ * mais novo). Quem agenda as tentativas (WorkManager no Android) chama
+ * [runOnce] quando houver internet.
  *
  * Item so vira "enviado" com confirmacao. Falha deixa o item pendente com o erro
- * anotado; como a chave e idempotente, reenviar e seguro.
+ * anotado; como a chave e idempotente, reenviar e seguro. Um item que falha
+ * sempre vai para o fim da fila e nao impede os outros de sair.
+ *
+ * Lotes seguidos ate a fila esvaziar; se um lote tiver falha, para (sem internet
+ * nao adianta insistir agora) e o agendador tenta de novo depois.
  */
 class OutboxProcessor(
     private val outboxDao: OutboxDao,
     private val gateway: SyncGateway,
     private val now: () -> Long,
-    private val batchSize: Int = 50
+    private val batchSize: Int = 50,
+    private val maxBatches: Int = 20
 ) {
-    suspend fun runOnce(): OutboxRunResult {
+    /** Duas chamadas ao mesmo tempo nao enviam o mesmo item duas vezes. */
+    private val running = Mutex()
+
+    suspend fun runOnce(): OutboxRunResult = running.withLock {
         var delivered = 0
         var failed = 0
-        outboxDao.getByStatus(OutboxStatus.PENDING.wireValue, batchSize).forEach { item ->
-            val result = try {
-                gateway.send(item.kind, item.id, item.payloadJson)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                SendResult.Retry(e.message ?: "Falha no envio")
+        repeat(maxBatches) {
+            val batch = outboxDao.getByStatus(OutboxStatus.PENDING.wireValue, batchSize)
+            if (batch.isEmpty()) return@withLock OutboxRunResult(delivered, failed)
+            var batchFailed = 0
+            batch.forEach { item ->
+                val result = try {
+                    gateway.send(item.kind, item.id, item.payloadJson)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    SendResult.Retry(e.message ?: "Falha no envio")
+                }
+                when (result) {
+                    SendResult.Delivered -> {
+                        outboxDao.markSent(item.id, OutboxStatus.SENT.wireValue, now())
+                        delivered++
+                    }
+                    is SendResult.Retry -> {
+                        outboxDao.markFailed(item.id, result.message, now())
+                        batchFailed++
+                    }
+                }
             }
-            when (result) {
-                SendResult.Delivered -> {
-                    outboxDao.markSent(item.id, OutboxStatus.SENT.wireValue, now())
-                    delivered++
-                }
-                is SendResult.Retry -> {
-                    outboxDao.markFailed(item.id, result.message, now())
-                    failed++
-                }
+            failed += batchFailed
+            if (batchFailed > 0 || batch.size < batchSize) {
+                return@withLock OutboxRunResult(delivered, failed)
             }
         }
-        return OutboxRunResult(delivered, failed)
+        OutboxRunResult(delivered, failed)
     }
 }

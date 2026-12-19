@@ -69,7 +69,9 @@ object StraightLine {
 
     fun formatDistance(meters: Double): String {
         val safe = meters.coerceAtLeast(0.0)
-        if (safe < 1_000.0) return "${(safe / 10.0).roundToLong() * 10} m"
+        // Arredonda antes de escolher a unidade: 996 m vira "1 km", nao "1000 m".
+        val roundedMeters = (safe / 10.0).roundToLong() * 10
+        if (roundedMeters < 1_000L) return "$roundedMeters m"
         val tenths = (safe / 100.0).roundToLong()
         val whole = tenths / 10
         val decimal = tenths % 10

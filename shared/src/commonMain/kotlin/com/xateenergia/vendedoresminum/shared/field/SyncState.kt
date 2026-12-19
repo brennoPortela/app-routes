@@ -14,16 +14,20 @@ enum class OutboxStatus(val wireValue: String) {
 enum class StopSyncState(val label: String) {
     LOCAL_DRAFT("Rascunho local"),
     PENDING("Pendente de envio"),
+
+    /** Ja tentou enviar e falhou; continua na fila e sera tentado de novo. */
+    FAILED("Falha no envio, vai tentar de novo"),
     SENT("Enviado");
 
     companion object {
         /**
-         * Enviado ou pendente vem da fila; sem item na fila, um rascunho conta
-         * como "Rascunho local". null quando nao ha nada a mostrar.
+         * Enviado ou pendente vem da fila; pendente que ja falhou ([attempts] > 0)
+         * aparece como falha. Sem item na fila, um rascunho conta como
+         * "Rascunho local". null quando nao ha nada a mostrar.
          */
-        fun of(outboxStatus: OutboxStatus?, hasDraft: Boolean): StopSyncState? = when (outboxStatus) {
+        fun of(outboxStatus: OutboxStatus?, hasDraft: Boolean, attempts: Int = 0): StopSyncState? = when (outboxStatus) {
             OutboxStatus.SENT -> SENT
-            OutboxStatus.PENDING -> PENDING
+            OutboxStatus.PENDING -> if (attempts > 0) FAILED else PENDING
             null -> if (hasDraft) LOCAL_DRAFT else null
         }
     }

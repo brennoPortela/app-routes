@@ -6,6 +6,8 @@ import com.xateenergia.vendedoresminum.shared.visit.StopEvent
 import com.xateenergia.vendedoresminum.shared.visit.StopPhase
 import com.xateenergia.vendedoresminum.shared.visit.StopReason
 import com.xateenergia.vendedoresminum.shared.visit.StopTransition
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -139,5 +141,68 @@ class FieldVisitRepositoryTest {
         assertEquals(1, repository.repairOutbox())
         assertEquals(0, repository.repairOutbox())
         assertEquals(1, outbox.rows.value.size)
+    }
+
+    @Test
+    fun foto_sai_antes_do_check_out_e_fica_depois_dele() = runTest {
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 0))
+        val first = assertIs<PhotoResult.Added>(repository.addPhoto(route, stop, "/fotos/1.jpg"))
+        val second = assertIs<PhotoResult.Added>(repository.addPhoto(route, stop, "/fotos/2.jpg"))
+
+        assertTrue(repository.removePhoto(first.photoId))
+        assertFalse(repository.removePhoto("nao-existe"))
+
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 1_000))
+
+        // A foto ja esta no registro da fila: tirar agora deixaria o registro errado.
+        assertFalse(repository.removePhoto(second.photoId))
+        assertEquals(listOf(second.photoId), photos.rows.value.map { it.id })
+        assertEquals(listOf(second.photoId), VisitRecord.fromJson(outbox.rows.value.values.single().payloadJson).photoIds)
+    }
+
+    @Test
+    fun check_in_em_paralelo_mantem_o_primeiro_horario() = runTest {
+        val results = listOf(5_000L, 9_000L)
+            .map { at -> async { repository.apply(route, stop, StopEvent.CheckIn(atMillis = at)) } }
+            .awaitAll()
+
+        assertEquals(1, results.count { it is StopTransition.Changed })
+        assertEquals(1, progress.writes)
+        assertEquals(5_000, repository.progressOf(route, stop).checkInAtMillis)
+    }
+
+    @Test
+    fun cronometro_continua_depois_de_reabrir_o_app() = runTest {
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 10_000))
+        // App fechado e aberto de novo: outro repositorio sobre o mesmo banco.
+        val reopened = FieldVisitRepository(stops, progress, drafts, photos, outbox, now = { clock }, newId = { "x" })
+
+        val checkInAt = reopened.progressOf(route, stop).checkInAtMillis
+        assertEquals(10_000L, checkInAt)
+        assertEquals(50L, com.xateenergia.vendedoresminum.shared.visit.StayTimer.elapsedSeconds(checkInAt!!, 60_000))
+    }
+
+    @Test
+    fun envio_que_falhou_aparece_como_falha_e_continua_na_fila() = runTest {
+        importOneStop()
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 0))
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 1_000))
+
+        OutboxProcessor(outbox, { _, _, _ -> SendResult.Retry("Sem internet") }, now = { clock }).runOnce()
+
+        assertEquals(StopSyncState.FAILED, repository.observeRoute(route).first().single().sync)
+        assertEquals(OutboxStatus.PENDING.wireValue, outbox.rows.value.values.single().status)
+    }
+
+    @Test
+    fun parada_pulada_volta_com_desfazer_e_ai_aceita_check_in() = runTest {
+        repository.apply(route, stop, StopEvent.Skip(StopReason.PLACE_CLOSED, note = null))
+        assertIs<StopTransition.Rejected>(repository.apply(route, stop, StopEvent.CheckIn(atMillis = 1)))
+
+        repository.apply(route, stop, StopEvent.UndoSkip)
+
+        assertIs<StopTransition.Changed>(repository.apply(route, stop, StopEvent.CheckIn(atMillis = 2)))
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 3))
+        assertEquals("visited", VisitRecord.fromJson(outbox.rows.value.values.single().payloadJson).outcome)
     }
 }
