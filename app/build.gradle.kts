@@ -5,7 +5,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
-    id("dagger.hilt.android.plugin")
     id("com.google.dagger.hilt.android")
     id("app.cash.paparazzi")
 }
@@ -72,6 +71,17 @@ android {
         compose = true
     }
 
+    // Lint no CI: erro novo derruba o build. Os avisos antigos ficam na linha de
+    // base (lint-baseline.xml), gerada pelo workflow "Gravar capturas" com a tag
+    // [gravar-base-lint]; o que aparecer depois dela precisa ser corrigido.
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+        checkReleaseBuilds = true
+        htmlReport = true
+        xmlReport = true
+    }
+
     packaging {
         resources {
             excludes += setOf(
@@ -95,6 +105,11 @@ kotlin {
 
 kapt {
     correctErrorTypes = true
+    arguments {
+        // Esquema do banco no Git: o CI confere que cada mudanca no banco tem
+        // migracao e esquema novo (app/schemas).
+        arg("room.schemaLocation", "$projectDir/schemas")
+    }
 }
 
 // O Paparazzi renderiza as telas com o layoutlib dentro do JVM de testes.

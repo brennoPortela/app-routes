@@ -7,10 +7,27 @@ local.properties
 app/build/
 /.kotlin/
 
-.codex-gradle/ 
-.codex-gradle-home/ 
+.codex-gradle/
+.codex-gradle-home/
 output/
 tmp/
 
 # Configuracao do Firebase com chave de API: fica fora do Git
 app/google-services.json
+
+# Chaves de assinatura e segredos: nunca no Git (o repositorio e publico)
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+.env
+.env.*
+iosApp/.xcode.env.local
+
+# Saidas de build e lixo de sistema
+*.apk
+*.aab
+.DS_Store
+xcuserdata/
+DerivedData/
+emulator-screen*.png

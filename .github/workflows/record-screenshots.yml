@@ -1,19 +1,37 @@
-name: Gravar capturas de tela (360 e 411 dp)
+name: Gravar capturas, esquema do banco e linha de base do Lint
 
-# Regrava as capturas do Paparazzi no Linux e faz commit delas no próprio
-# branch. Só roda quando a mensagem do commit traz [gravar-capturas], para
-# ninguém sobrescrever as imagens aprovadas sem querer.
+# Regrava arquivos gerados que ficam no Git e faz commit deles no próprio branch.
+# Só roda quando a mensagem do commit pede, para ninguém sobrescrever nada sem
+# querer (a diferença aparece no PR para revisão):
+#   [gravar-capturas]  -> capturas do Paparazzi (360 e 411 dp)
+#   [gravar-esquema]   -> esquema dos bancos do Room (shared/schemas, app/schemas)
+#   [gravar-base-lint] -> linha de base do Android Lint (app/lint-baseline.xml)
+#
+# O commit do robô não dispara outros workflows: depois dele, faça um push
+# qualquer para o CI conferir o resultado.
 on:
   push:
     branches: [ "campo/**" ]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: gravar-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   record:
-    if: contains(github.event.head_commit.message, '[gravar-capturas]')
+    if: >-
+      contains(github.event.head_commit.message, '[gravar-capturas]') ||
+      contains(github.event.head_commit.message, '[gravar-esquema]') ||
+      contains(github.event.head_commit.message, '[gravar-base-lint]')
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      MESSAGE: ${{ github.event.head_commit.message }}
 
     steps:
       - name: Clonar o repositório
@@ -27,20 +45,46 @@ jobs:
 
       - name: Configurar cache do Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Gravar as capturas
+        if: contains(env.MESSAGE, '[gravar-capturas]')
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:recordPaparazziDebug
 
-      - name: Fazer commit das capturas
+      - name: Gravar o esquema dos bancos
+        if: contains(env.MESSAGE, '[gravar-esquema]')
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :shared:testDebugUnitTest :app:compileDebugKotlin
+
+      - name: Gravar a linha de base do Lint
+        if: contains(env.MESSAGE, '[gravar-base-lint]')
+        # Falha aqui nao impede gravar as capturas e o esquema.
+        continue-on-error: true
+        run: |
+          chmod +x ./gradlew
+          # --refresh-dependencies: o cache pode guardar "nao encontrado" das
+          # dependencias do Lint (groovy, kotlin-reflect) de um run antigo.
+          ./gradlew --no-daemon --refresh-dependencies :app:updateLintBaseline
+
+      - name: Fazer commit do que mudou
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A app/src/test/snapshots/images
+          [ -d shared/schemas ] && git add -A shared/schemas
+          [ -d app/schemas ] && git add -A app/schemas
+          [ -f app/lint-baseline.xml ] && git add app/lint-baseline.xml
+          echo "Arquivos alterados pelo build:"; git status --short
           if git diff --cached --quiet; then
-            echo "Nenhuma captura mudou."
+            echo "Nada mudou."
           else
-            git commit -m "test(capturas): regrava as capturas de 360 e 411 dp"
-            git push
+            git commit -m "chore(ci): grava arquivos gerados (capturas, esquema, lint)"
+            # Sem pull: o build deixa arquivos alterados fora do commit e o rebase
+            # recusaria. Se o branch andou enquanto gravava, o push falha e basta
+            # rodar de novo.
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi

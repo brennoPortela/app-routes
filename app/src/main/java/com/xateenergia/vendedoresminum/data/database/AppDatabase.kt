@@ -22,7 +22,7 @@ import com.xateenergia.vendedoresminum.data.entities.VisitAttendanceEntity
         VisitAttendanceEntity::class
     ],
     version = 8,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao
@@ -71,6 +71,10 @@ abstract class AppDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE customers ADD COLUMN pipelineStage TEXT")
                 database.execSQL("ALTER TABLE customers ADD COLUMN clientName TEXT")
                 database.execSQL("ALTER TABLE customers ADD COLUMN country TEXT")
+                // A entidade declara estes indices; sem eles o Room recusa o banco
+                // migrado ("Migration didn't properly handle customers") e o app fecha.
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_customers_email ON customers(email)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_customers_cnpjCpf ON customers(cnpjCpf)")
             }
         }
 

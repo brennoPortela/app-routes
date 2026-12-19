@@ -38,6 +38,14 @@ class NavigationRulesTest {
     }
 
     @Test
+    fun perto_de_mil_metros_vira_km_e_nao_1000_m() {
+        assertEquals("990 m", StraightLine.formatDistance(994.0))
+        assertEquals("1 km", StraightLine.formatDistance(996.0))
+        assertEquals("1 km", StraightLine.formatDistance(999.9))
+        assertEquals("0 m", StraightLine.formatDistance(-5.0))
+    }
+
+    @Test
     fun total_soma_os_trechos_na_ordem_da_rota() {
         val a = Coordinate(-3.73, -38.52)
         val b = Coordinate(-3.74, -38.52)

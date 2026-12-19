@@ -38,6 +38,21 @@ class VisitFeedbackRulesTest {
     }
 
     @Test
+    fun fourDistinctCharactersAreNotEnoughButFiveAre() {
+        // 3 palavras, 16 letras, so 4 letras diferentes (a, b, c, d).
+        assertEquals("Use palavras variadas", VisitFeedbackRules.check("abcd abcd abcd abcd").problem)
+        // Com uma letra diferente a mais, vale.
+        assertTrue(VisitFeedbackRules.check("abcd abcd abcd abce").isValid)
+    }
+
+    @Test
+    fun twoWordsAreNotEnoughAndOneLetterWordsDoNotCount() {
+        assertEquals("Escreva pelo menos 3 palavras", VisitFeedbackRules.check("Atendimento realizado").problem)
+        assertEquals("Escreva pelo menos 3 palavras", VisitFeedbackRules.check("Atendimento e realizado").problem)
+        assertTrue(VisitFeedbackRules.check("Atendimento foi realizado").isValid)
+    }
+
+    @Test
     fun accentsAndNumbersCount() {
         assertTrue(VisitFeedbackRules.check("Não atendeu, loja fechada às 18h").isValid)
     }

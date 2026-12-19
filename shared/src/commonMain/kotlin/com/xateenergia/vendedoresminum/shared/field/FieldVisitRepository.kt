@@ -19,6 +19,8 @@ import com.xateenergia.vendedoresminum.shared.visit.StopReason
 import com.xateenergia.vendedoresminum.shared.visit.StopTransition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Uma parada como a tela precisa: dados, etapa e situacao do envio. */
 data class FieldStopState(
@@ -51,6 +53,13 @@ class FieldVisitRepository(
     /** Avisa quem agenda o envio (WorkManager) que ha item novo na fila. */
     private val onOutboxChanged: () -> Unit = {}
 ) {
+    /**
+     * Ler a etapa, decidir e gravar acontece de uma vez so. Sem isso, dois toques
+     * rapidos em check-in leem PENDING juntos e o segundo zera o cronometro; e
+     * duas fotos ao mesmo tempo passam do limite de 3.
+     */
+    private val writeLock = Mutex()
+
     suspend fun importRoute(routeId: String, stops: List<RouteStop>) {
         stopDao.upsertAll(stops.map { it.toEntity(routeId) })
     }
@@ -65,12 +74,14 @@ class FieldVisitRepository(
         val draftIds = drafts.filter { it.hasContent() }.map { it.stopId }.toSet()
         val outboxById = outbox.associateBy { it.stopId }
         stops.map { entity ->
+            val queued = outboxById[entity.stopId]
             FieldStopState(
                 stop = entity.toRouteStop(),
                 progress = progressById[entity.stopId]?.toProgress() ?: StopProgress(),
                 sync = StopSyncState.of(
-                    outboxStatus = OutboxStatus.fromWire(outboxById[entity.stopId]?.status),
-                    hasDraft = entity.stopId in draftIds
+                    outboxStatus = OutboxStatus.fromWire(queued?.status),
+                    hasDraft = entity.stopId in draftIds,
+                    attempts = queued?.attempts ?: 0
                 )
             )
         }
@@ -80,7 +91,7 @@ class FieldVisitRepository(
         progressDao.get(routeId, stopId)?.toProgress() ?: StopProgress()
 
     /** Aplica o evento; grava so quando algo muda. Toque repetido nao grava nada. */
-    suspend fun apply(routeId: String, stopId: String, event: StopEvent): StopTransition {
+    suspend fun apply(routeId: String, stopId: String, event: StopEvent): StopTransition = writeLock.withLock {
         val transition = progressOf(routeId, stopId).apply(event)
         if (transition is StopTransition.Changed) {
             val updated = transition.progress
@@ -90,7 +101,7 @@ class FieldVisitRepository(
                 draftDao.delete(routeId, stopId)
             }
         }
-        return transition
+        transition
     }
 
     /** Autosave do rascunho. Parada encerrada nao tem mais rascunho. */
@@ -100,8 +111,8 @@ class FieldVisitRepository(
         feedback: String,
         reason: StopReason? = null,
         reasonNote: String? = null
-    ): Boolean {
-        if (progressOf(routeId, stopId).phase.isFinal) return false
+    ): Boolean = writeLock.withLock {
+        if (progressOf(routeId, stopId).phase.isFinal) return@withLock false
         draftDao.upsert(
             VisitDraftEntity(
                 routeId = routeId,
@@ -112,26 +123,35 @@ class FieldVisitRepository(
                 updatedAtMillis = now()
             )
         )
-        return true
+        true
     }
 
     suspend fun draftOf(routeId: String, stopId: String): VisitDraftEntity? = draftDao.get(routeId, stopId)
 
-    suspend fun addPhoto(routeId: String, stopId: String, filePath: String): PhotoResult {
-        if (progressOf(routeId, stopId).phase.isFinal) return PhotoResult.StopClosed
-        if (photoDao.getForStop(routeId, stopId).size >= MAX_PHOTOS) return PhotoResult.LimitReached
+    suspend fun addPhoto(routeId: String, stopId: String, filePath: String): PhotoResult = writeLock.withLock {
+        if (progressOf(routeId, stopId).phase.isFinal) return@withLock PhotoResult.StopClosed
+        if (photoDao.getForStop(routeId, stopId).size >= MAX_PHOTOS) return@withLock PhotoResult.LimitReached
         val id = newId()
         photoDao.insert(VisitPhotoEntity(id, routeId, stopId, filePath, now()))
-        return PhotoResult.Added(id)
+        PhotoResult.Added(id)
     }
 
-    suspend fun removePhoto(photoId: String) = photoDao.delete(photoId)
+    /**
+     * Tira a foto da visita. Depois do check-out a foto ja esta no registro da
+     * fila e nao sai mais: devolve false e o arquivo deve ficar no aparelho.
+     */
+    suspend fun removePhoto(photoId: String): Boolean = writeLock.withLock {
+        val photo = photoDao.get(photoId) ?: return@withLock false
+        if (progressOf(photo.routeId, photo.stopId).phase.isFinal) return@withLock false
+        photoDao.delete(photoId)
+        true
+    }
 
     fun observePhotos(routeId: String, stopId: String): Flow<List<VisitPhotoEntity>> =
         photoDao.observeForStop(routeId, stopId)
 
     /** Coloca na fila as paradas encerradas que ficaram de fora. Devolve quantas entraram. */
-    suspend fun repairOutbox(): Int {
+    suspend fun repairOutbox(): Int = writeLock.withLock {
         var added = 0
         progressDao.getByPhases(FINAL_PHASES).forEach { entity ->
             if (outboxDao.get(VisitRecord.keyFor(entity.routeId, entity.stopId)) == null) {
@@ -139,7 +159,7 @@ class FieldVisitRepository(
                 added++
             }
         }
-        return added
+        added
     }
 
     private suspend fun enqueueClosedVisit(routeId: String, stopId: String, progress: StopProgress) {

@@ -199,7 +199,8 @@ internal fun SettingsContent(
             title = { Text("Apagar dados deste aparelho?", style = MinumTextStyles.SheetTitle) },
             text = {
                 Text(
-                    text = "Rotas, clientes e atendimentos salvos neste celular serão apagados e não poderão ser recuperados.",
+                    text = "Rotas planejadas e clientes salvos neste celular serão apagados e não poderão ser recuperados. " +
+                        "As visitas do campo, a fila de envio e as fotos continuam guardadas para não perder o que ainda não foi enviado.",
                     style = MinumTextStyles.Callout,
                     color = MinumColors.Text
                 )

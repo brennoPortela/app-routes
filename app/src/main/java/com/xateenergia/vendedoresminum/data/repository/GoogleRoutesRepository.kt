@@ -117,9 +117,11 @@ class GoogleRoutesRepository @Inject constructor(
                             text = text,
                             distanceMeters = step.optDouble("distanceMeters", 0.0),
                             durationSeconds = RoutesApiCodec.parseDurationSeconds(step.optString("staticDuration")),
-                            maneuverLocation = latLng?.let {
-                                Coordinate(latitude = it.optDouble("latitude"), longitude = it.optDouble("longitude"))
-                            }
+                            // Sem latitude ou longitude o optDouble devolve NaN, que
+                            // quebra a camera do mapa: nesse caso fica sem ponto.
+                            maneuverLocation = latLng
+                                ?.takeIf { it.has("latitude") && it.has("longitude") }
+                                ?.let { Coordinate(latitude = it.getDouble("latitude"), longitude = it.getDouble("longitude")) }
                         )
                     )
                 }
