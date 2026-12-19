@@ -37,17 +37,18 @@ Teste no celular, na rua. Marque cada item. Se algo der errado, anote **o númer
 - [ ] 14. **Cliente ausente / não atendido** sem motivo: o app não deixa salvar. "Outro" exige texto.
 - [ ] 15. **Próxima** numa parada sem atendimento pede o motivo para **Pular parada**.
 - [ ] 16. Volte numa parada pulada pela gaveta **Pendências**: o check-in funciona e a visita entra na fila.
-- [ ] 17. Durante um check-in, não dá para pausar a rota.
-- [ ] 18. **Pausar rota** (na gaveta Pendências) tira a navegação da tela; **Retomar rota** volta para a navegação.
+- [ ] 17. Volte num cliente marcado como **ausente** (aparece como "Retorno necessário"): **Novo check-in** abre uma nova tentativa, sem as fotos da ausência. No check-out, a fila fica com dois envios, a ausência e a visita.
+- [ ] 18. Durante um check-in, não dá para pausar a rota.
+- [ ] 19. **Pausar rota** (na gaveta Pendências) tira a navegação da tela; **Retomar rota** volta para a navegação.
 
 ## Fila de envio (sem internet)
 
-- [ ] 19. Com o celular em **modo avião**, faça um atendimento: a gaveta **Pendências** mostra "Pendente de envio".
-- [ ] 20. Desligue o modo avião: em alguns segundos aparece "Enviado". O envio é simulado; nada sai do celular.
-- [ ] 21. Em **Modo de teste**, ligue **Simular falha no envio** e faça um atendimento: aparece "Falha no envio, vai tentar de novo". Desligue a falha e toque em **Enviar agora**: vira "Enviado".
+- [ ] 20. Com o celular em **modo avião**, faça um atendimento: a gaveta **Pendências** mostra "Pendente de envio".
+- [ ] 21. Desligue o modo avião: em alguns segundos aparece "Enviado". O envio é simulado; nada sai do celular.
+- [ ] 22. Em **Modo de teste**, ligue **Simular falha no envio** e faça um atendimento: aparece "Falha no envio, vai tentar de novo". Desligue a falha e toque em **Enviar agora**: vira "Enviado".
 
 ## Para saber
 
 - O APK de teste não tem chave do Google: navegação guiada e cálculo de rota pelas ruas ficam desligados de propósito.
 - Nada é enviado para servidor nenhum. O backend ainda não está conectado.
-- Retornar a um cliente que ficou **ausente** está bloqueado por enquanto (a regra ainda vai ser decidida).
+- Voltar a um cliente **ausente** é permitido. A ausência continua registrada, e a nova visita entra na fila como outro envio.
