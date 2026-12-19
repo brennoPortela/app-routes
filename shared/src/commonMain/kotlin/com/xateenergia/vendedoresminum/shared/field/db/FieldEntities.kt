@@ -1,5 +1,6 @@
 package com.xateenergia.vendedoresminum.shared.field.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -32,7 +33,9 @@ data class StopProgressEntity(
     val reason: String? = null,
     val reasonNote: String? = null,
     val closedAtMillis: Long? = null,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    /** Tentativa atual (StopProgress.attempt). Coluna nova na versao 2 do banco. */
+    @ColumnInfo(defaultValue = "1") val attempt: Int = 1
 )
 
 /** Rascunho da visita, salvo enquanto o vendedor escreve ou dita. */
@@ -46,7 +49,10 @@ data class VisitDraftEntity(
     val updatedAtMillis: Long
 )
 
-/** Foto da visita (opcional, ate 3). O arquivo fica no aparelho; aqui so o caminho. */
+/**
+ * Foto da visita (opcional, ate 3 por tentativa). O arquivo fica no aparelho; aqui
+ * so o caminho. As fotos de uma ausencia nao contam para a tentativa seguinte.
+ */
 @Entity(
     tableName = "visit_photos",
     indices = [Index(value = ["routeId", "stopId"])]
@@ -56,7 +62,9 @@ data class VisitPhotoEntity(
     val routeId: String,
     val stopId: String,
     val filePath: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    /** Tentativa em que a foto foi tirada. Coluna nova na versao 2 do banco. */
+    @ColumnInfo(defaultValue = "1") val attempt: Int = 1
 )
 
 /**

@@ -56,11 +56,12 @@ class FakePhotoDao : VisitPhotoDao {
     override suspend fun insert(photo: VisitPhotoEntity) {
         if (rows.value.none { it.id == photo.id }) rows.value = rows.value + photo
     }
-    override suspend fun getForStop(routeId: String, stopId: String) =
-        rows.value.filter { it.routeId == routeId && it.stopId == stopId }.sortedBy { it.createdAtMillis }
+    override suspend fun getForAttempt(routeId: String, stopId: String, attempt: Int) =
+        rows.value.filter { it.routeId == routeId && it.stopId == stopId && it.attempt == attempt }
+            .sortedBy { it.createdAtMillis }
     override suspend fun get(photoId: String) = rows.value.firstOrNull { it.id == photoId }
-    override fun observeForStop(routeId: String, stopId: String) =
-        rows.map { all -> all.filter { it.routeId == routeId && it.stopId == stopId } }
+    override fun observeForAttempt(routeId: String, stopId: String, attempt: Int) =
+        rows.map { all -> all.filter { it.routeId == routeId && it.stopId == stopId && it.attempt == attempt } }
     override suspend fun delete(photoId: String) {
         rows.value = rows.value.filterNot { it.id == photoId }
     }

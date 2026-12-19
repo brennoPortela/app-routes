@@ -154,6 +154,73 @@ class FieldVisitRepositoryTest {
     }
 
     @Test
+    fun retorno_ao_cliente_ausente_gera_um_segundo_envio_sem_mexer_na_ausencia() = runTest {
+        importOneStop()
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 0))
+        val absencePhoto = assertIs<PhotoResult.Added>(repository.addPhoto(route, stop, "/fotos/fechado.jpg"))
+        repository.apply(route, stop, StopEvent.MarkAbsent(StopReason.PLACE_CLOSED, null, atMillis = 1_000))
+        val absenceKey = VisitRecord.keyFor(route, stop)
+        val absenceJson = outbox.rows.value.getValue(absenceKey).payloadJson
+
+        val back = repository.apply(route, stop, StopEvent.CheckIn(atMillis = 50_000))
+        assertIs<StopTransition.Changed>(back)
+        assertEquals(2, repository.progressOf(route, stop).attempt)
+
+        // A nova tentativa tem as proprias 3 fotos; a foto da ausencia nao sai nem conta.
+        assertTrue(repository.observePhotos(route, stop).first().isEmpty())
+        assertFalse(repository.removePhoto(absencePhoto.photoId))
+        repeat(3) { assertIs<PhotoResult.Added>(repository.addPhoto(route, stop, "/fotos/volta-$it.jpg")) }
+        assertEquals(PhotoResult.LimitReached, repository.addPhoto(route, stop, "/fotos/extra.jpg"))
+
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 60_000))
+
+        assertEquals(2, outbox.rows.value.size)
+        assertEquals(absenceJson, outbox.rows.value.getValue(absenceKey).payloadJson)
+        val absence = VisitRecord.fromJson(absenceJson)
+        assertEquals("absent", absence.outcome)
+        assertEquals(1, absence.attempt)
+        assertEquals(listOf(absencePhoto.photoId), absence.photoIds)
+
+        val visit = VisitRecord.fromJson(outbox.rows.value.getValue(VisitRecord.keyFor(route, stop, 2)).payloadJson)
+        assertEquals("visited", visit.outcome)
+        assertEquals(2, visit.attempt)
+        assertEquals("visit:$route:$stop:2", visit.recordId)
+        assertEquals(10L, visit.staySeconds)
+        assertEquals(3, visit.photoIds.size)
+        assertFalse(absencePhoto.photoId in visit.photoIds)
+    }
+
+    @Test
+    fun envio_mostrado_na_parada_e_o_da_tentativa_atual() = runTest {
+        importOneStop()
+        repository.apply(route, stop, StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, null, atMillis = 1))
+        outbox.markSent(VisitRecord.keyFor(route, stop), OutboxStatus.SENT.wireValue, atMillis = 2)
+        assertEquals(StopSyncState.SENT, repository.observeRoute(route).first().single().sync)
+
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 3))
+        // A ausencia ja foi enviada; a volta ainda esta aberta, sem nada na fila.
+        assertNull(repository.observeRoute(route).first().single().sync)
+
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 4))
+        assertEquals(StopSyncState.PENDING, repository.observeRoute(route).first().single().sync)
+    }
+
+    @Test
+    fun reparo_usa_a_chave_da_tentativa_atual() = runTest {
+        repository.apply(route, stop, StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, null, atMillis = 1))
+        repository.apply(route, stop, StopEvent.CheckIn(atMillis = 2))
+        repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 3))
+        outbox.rows.value = outbox.rows.value - VisitRecord.keyFor(route, stop, 2)
+
+        assertEquals(1, repository.repairOutbox())
+        assertEquals(0, repository.repairOutbox())
+        assertEquals(
+            setOf(VisitRecord.keyFor(route, stop), VisitRecord.keyFor(route, stop, 2)),
+            outbox.rows.value.keys
+        )
+    }
+
+    @Test
     fun foto_sai_antes_do_check_out_e_fica_depois_dele() = runTest {
         repository.apply(route, stop, StopEvent.CheckIn(atMillis = 0))
         val first = assertIs<PhotoResult.Added>(repository.addPhoto(route, stop, "/fotos/1.jpg"))

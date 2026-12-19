@@ -66,10 +66,38 @@ class StopProgressTest {
     }
 
     @Test
-    fun closedStopsDoNotChangeAnymore() {
-        val absent = StopProgress().then(StopEvent.MarkAbsent(StopReason.CLIENT_REFUSED, null, 1L))
-        assertIs<StopTransition.Rejected>(absent.apply(StopEvent.CheckIn(atMillis = 2L)))
+    fun visitedStopsDoNotChangeAnymore() {
+        val visited = StopProgress()
+            .then(StopEvent.CheckIn(atMillis = 1L))
+            .then(StopEvent.CheckOut(validFeedback, 2L))
+        assertIs<StopTransition.Rejected>(visited.apply(StopEvent.CheckIn(atMillis = 3L)))
+        assertIs<StopTransition.Rejected>(visited.apply(StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, null, 3L)))
+        assertIs<StopTransition.Rejected>(visited.apply(StopEvent.Skip(StopReason.OTHER, "x")))
+    }
+
+    @Test
+    fun absentStopAcceptsANewCheckInAsTheNextAttempt() {
+        val absent = StopProgress()
+            .then(StopEvent.CheckIn(atMillis = 1L))
+            .then(StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, null, 2L))
+        assertEquals(1, absent.attempt)
         assertIs<StopTransition.Rejected>(absent.apply(StopEvent.Skip(StopReason.OTHER, "x")))
+        assertIs<StopTransition.Rejected>(absent.apply(StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, null, 3L)))
+
+        val back = absent.then(StopEvent.CheckIn(atMillis = 10_000L))
+        assertEquals(StopPhase.CHECKED_IN, back.phase)
+        assertEquals(2, back.attempt)
+        assertEquals(10_000L, back.checkInAtMillis)
+        // Nova tentativa comeca limpa: nada da ausencia anterior.
+        assertNull(back.reason)
+        assertNull(back.closedAtMillis)
+        // Duplo toque no check-in do retorno nao abre uma terceira tentativa.
+        assertEquals(StopTransition.Unchanged, back.apply(StopEvent.CheckIn(atMillis = 11_000L)))
+
+        val visited = back.then(StopEvent.CheckOut(validFeedback, 10_000L + 5 * 60_000L))
+        assertEquals(StopPhase.VISITED, visited.phase)
+        assertEquals(2, visited.attempt)
+        assertEquals(5 * 60L, visited.stayDurationSeconds)
     }
 
     @Test

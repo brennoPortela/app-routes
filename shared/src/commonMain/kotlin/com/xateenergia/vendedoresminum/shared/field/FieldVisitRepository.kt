@@ -17,8 +17,12 @@ import com.xateenergia.vendedoresminum.shared.visit.StopPhase
 import com.xateenergia.vendedoresminum.shared.visit.StopProgress
 import com.xateenergia.vendedoresminum.shared.visit.StopReason
 import com.xateenergia.vendedoresminum.shared.visit.StopTransition
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -39,8 +43,8 @@ sealed interface PhotoResult {
  * Guarda o trabalho de campo no aparelho seguindo as regras de [StopProgress].
  *
  * Ao encerrar uma parada (visitada ou ausente), o resultado entra na fila de
- * envio com uma chave por parada. Se o app cair entre gravar a etapa e entrar
- * na fila, [repairOutbox] (chamado na abertura) coloca o que faltou.
+ * envio com uma chave por tentativa (ver [VisitRecord.keyFor]). Se o app cair
+ * entre gravar a etapa e entrar na fila, [repairOutbox] (chamado na abertura) coloca o que faltou.
  */
 class FieldVisitRepository(
     private val stopDao: FieldStopDao,
@@ -76,12 +80,19 @@ class FieldVisitRepository(
     ) { stops, progress, drafts, outbox ->
         val progressById = progress.associateBy { it.stopId }
         val draftIds = drafts.filter { it.hasContent() }.map { it.stopId }.toSet()
-        val outboxById = outbox.associateBy { it.stopId }
+        val outboxById = outbox.associateBy { it.id }
+        val outboxByStop = outbox.groupBy { it.stopId }
         stops.map { entity ->
-            val queued = outboxById[entity.stopId]
+            val stopProgress = progressById[entity.stopId]?.toProgress() ?: StopProgress()
+            // A situacao do envio e a da tentativa atual. Numa nova tentativa ainda
+            // aberta, mostra o que sobrou de tentativas anteriores sem enviar.
+            val queued = outboxById[VisitRecord.keyFor(routeId, entity.stopId, stopProgress.attempt)]
+                ?: outboxByStop[entity.stopId].orEmpty()
+                    .filter { it.status != OutboxStatus.SENT.wireValue }
+                    .maxByOrNull { it.createdAtMillis }
             FieldStopState(
                 stop = entity.toRouteStop(),
-                progress = progressById[entity.stopId]?.toProgress() ?: StopProgress(),
+                progress = stopProgress,
                 sync = StopSyncState.of(
                     outboxStatus = OutboxStatus.fromWire(queued?.status),
                     hasDraft = entity.stopId in draftIds,
@@ -133,10 +144,14 @@ class FieldVisitRepository(
     suspend fun draftOf(routeId: String, stopId: String): VisitDraftEntity? = draftDao.get(routeId, stopId)
 
     suspend fun addPhoto(routeId: String, stopId: String, filePath: String): PhotoResult = writeLock.withLock {
-        if (progressOf(routeId, stopId).phase.isFinal) return@withLock PhotoResult.StopClosed
-        if (photoDao.getForStop(routeId, stopId).size >= MAX_PHOTOS) return@withLock PhotoResult.LimitReached
+        val current = progressOf(routeId, stopId)
+        if (current.phase.isFinal) return@withLock PhotoResult.StopClosed
+        val attempt = current.attempt
+        if (photoDao.getForAttempt(routeId, stopId, attempt).size >= MAX_PHOTOS) {
+            return@withLock PhotoResult.LimitReached
+        }
         val id = newId()
-        photoDao.insert(VisitPhotoEntity(id, routeId, stopId, filePath, now()))
+        photoDao.insert(VisitPhotoEntity(id, routeId, stopId, filePath, now(), attempt))
         PhotoResult.Added(id)
     }
 
@@ -146,19 +161,26 @@ class FieldVisitRepository(
      */
     suspend fun removePhoto(photoId: String): Boolean = writeLock.withLock {
         val photo = photoDao.get(photoId) ?: return@withLock false
-        if (progressOf(photo.routeId, photo.stopId).phase.isFinal) return@withLock false
+        val current = progressOf(photo.routeId, photo.stopId)
+        // Foto de tentativa anterior ja esta no registro dela na fila.
+        if (current.phase.isFinal || photo.attempt != current.attempt) return@withLock false
         photoDao.delete(photoId)
         true
     }
 
+    /** Fotos da tentativa atual: ao voltar a um cliente ausente, a lista recomeca vazia. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observePhotos(routeId: String, stopId: String): Flow<List<VisitPhotoEntity>> =
-        photoDao.observeForStop(routeId, stopId)
+        progressDao.observeRoute(routeId)
+            .map { rows -> rows.firstOrNull { it.stopId == stopId }?.attempt ?: 1 }
+            .distinctUntilChanged()
+            .flatMapLatest { attempt -> photoDao.observeForAttempt(routeId, stopId, attempt) }
 
     /** Coloca na fila as paradas encerradas que ficaram de fora. Devolve quantas entraram. */
     suspend fun repairOutbox(): Int = writeLock.withLock {
         var added = 0
         progressDao.getByPhases(FINAL_PHASES).forEach { entity ->
-            if (outboxDao.get(VisitRecord.keyFor(entity.routeId, entity.stopId)) == null) {
+            if (outboxDao.get(VisitRecord.keyFor(entity.routeId, entity.stopId, entity.attempt)) == null) {
                 enqueueClosedVisit(entity.routeId, entity.stopId, entity.toProgress())
                 added++
             }
@@ -167,7 +189,7 @@ class FieldVisitRepository(
     }
 
     private suspend fun enqueueClosedVisit(routeId: String, stopId: String, progress: StopProgress) {
-        val photoIds = photoDao.getForStop(routeId, stopId).map { it.id }
+        val photoIds = photoDao.getForAttempt(routeId, stopId, progress.attempt).map { it.id }
         val record = VisitRecord.from(routeId, stopId, progress, photoIds) ?: return
         val at = now()
         outboxDao.enqueue(
@@ -230,7 +252,8 @@ internal fun StopProgress.toEntity(routeId: String, stopId: String, updatedAt: L
     reason = reason?.wireValue,
     reasonNote = reasonNote,
     closedAtMillis = closedAtMillis,
-    updatedAtMillis = updatedAt
+    updatedAtMillis = updatedAt,
+    attempt = attempt
 )
 
 internal fun StopProgressEntity.toProgress() = StopProgress(
@@ -240,5 +263,6 @@ internal fun StopProgressEntity.toProgress() = StopProgress(
     feedback = feedback,
     reason = StopReason.fromWire(reason),
     reasonNote = reasonNote,
-    closedAtMillis = closedAtMillis
+    closedAtMillis = closedAtMillis,
+    attempt = attempt.coerceAtLeast(1)
 )
