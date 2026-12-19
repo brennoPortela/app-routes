@@ -50,7 +50,9 @@ jobs:
           ./gradlew --no-daemon --stacktrace :shared:testDebugUnitTest :app:verifyPaparazziDebug
 
       - name: Android Lint
-        run: ./gradlew --no-daemon --stacktrace :app:lintDebug
+        # --refresh-dependencies: o cache pode guardar "nao encontrado" das
+        # dependencias do Lint (groovy, kotlin-reflect) de um run antigo.
+        run: ./gradlew --no-daemon --stacktrace --refresh-dependencies :app:lintDebug
 
       - name: APK de debug (sem chave) e build de release
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease

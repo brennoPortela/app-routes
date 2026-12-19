@@ -62,9 +62,13 @@ jobs:
 
       - name: Gravar a linha de base do Lint
         if: contains(env.MESSAGE, '[gravar-base-lint]')
+        # Falha aqui nao impede gravar as capturas e o esquema.
+        continue-on-error: true
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:updateLintBaseline
+          # --refresh-dependencies: o cache pode guardar "nao encontrado" das
+          # dependencias do Lint (groovy, kotlin-reflect) de um run antigo.
+          ./gradlew --no-daemon --refresh-dependencies :app:updateLintBaseline
 
       - name: Fazer commit do que mudou
         run: |
