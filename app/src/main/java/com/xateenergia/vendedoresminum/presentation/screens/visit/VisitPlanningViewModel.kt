@@ -1342,6 +1342,9 @@ class VisitPlanningViewModel @Inject constructor(
     /** Garante a parada no banco do campo (a ordem e os dados vem da rota atual). */
     private suspend fun ensureFieldStop(current: VisitUiState, customer: Customer): Pair<String, String>? {
         val (routeId, stopId) = fieldStopOf(current, customer) ?: return null
+        // Parada que ja veio com a rota (rota atribuida, rota de teste) fica como
+        // esta: regravar aqui apagaria referencia, medidor e kWh.
+        if (fieldVisitRepository.hasStop(routeId, stopId)) return routeId to stopId
         val order = current.optimizedStops.indexOfFirst { it.customer.id == customer.id }.let { if (it < 0) 0 else it + 1 }
         fieldVisitRepository.importRoute(
             routeId,

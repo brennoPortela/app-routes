@@ -109,7 +109,11 @@ internal fun DevToolsContent(
             )
 
             MinumCard(modifier = Modifier.fillMaxWidth()) {
-                MinumCardHeader(title = "Paradas de teste", help = "Carregue o exemplo ou crie paradas onde quiser.")
+                MinumCardHeader(
+                    title = "Paradas de teste",
+                    help = "Carregue o exemplo ou crie paradas onde quiser. " +
+                        "Depois abra Meu dia → Rota de teste para fazer o check-in no mapa."
+                )
                 MinumButton(
                     text = "Carregar rota de exemplo",
                     onClick = onLoadSampleRoute,

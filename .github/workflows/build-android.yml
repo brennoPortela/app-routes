@@ -69,9 +69,11 @@ jobs:
       - name: Enviar o APK de debug
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          # APK para o teste de campo (ver docs/checklist-campo.md).
+          name: apk-campo-debug-sem-chave
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
 
       - name: Enviar as diferenças das capturas
         if: failure()
