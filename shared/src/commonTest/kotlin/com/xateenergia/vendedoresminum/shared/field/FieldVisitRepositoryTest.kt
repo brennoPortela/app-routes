@@ -56,6 +56,16 @@ class FieldVisitRepositoryTest {
     }
 
     @Test
+    fun parada_guardada_e_reconhecida_sem_apagar_o_medidor() = runTest {
+        assertFalse(repository.hasStop(route, stop))
+        importOneStop()
+
+        assertTrue(repository.hasStop(route, stop))
+        assertFalse(repository.hasStop(route, "outra"))
+        assertEquals("MED-4471", repository.observeRoute(route).first().single().stop.meterCode)
+    }
+
+    @Test
     fun check_in_repetido_nao_grava_de_novo_nem_zera_o_cronometro() = runTest {
         repository.apply(route, stop, StopEvent.CheckIn(atMillis = 5_000))
         val second = repository.apply(route, stop, StopEvent.CheckIn(atMillis = 9_000))

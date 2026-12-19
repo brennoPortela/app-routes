@@ -39,7 +39,9 @@ A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Roo
 
 **No GitHub Actions** (todo push em `main` e `campo/**` e todo PR):
 
-- `Build Android`: testes do `:shared` e do `:app`; capturas de tela (360 e 411 dp) comparadas com as aprovadas em `app/src/test/snapshots/images`; Android Lint (erro novo derruba o build; avisos antigos ficam em `app/lint-baseline.xml`); APK de debug e build de release; esquema dos bancos (`app/schemas`, `shared/schemas`) conferido no Git; busca de segredos no histórico (gitleaks). Publica o APK de debug (`app-debug-apk`), o resultado dos testes e o relatório do Lint.
+- `Build Android`: testes do `:shared` e do `:app`; capturas de tela (360 e 411 dp) comparadas com as aprovadas em `app/src/test/snapshots/images`; Android Lint (erro novo derruba o build; avisos antigos ficam em `app/lint-baseline.xml`); APK de debug e build de release; esquema dos bancos (`app/schemas`, `shared/schemas`) conferido no Git; busca de segredos no histórico (gitleaks). Publica o APK de debug (`apk-campo-debug-sem-chave`, guardado por 30 dias), o resultado dos testes e o relatório do Lint.
+
+**Teste de campo:** siga o [checklist do teste de campo](docs/checklist-campo.md). No APK de debug, a rota do Modo de teste aparece em **Meu dia → Rota de teste**, com o fluxo completo de check-in, atendimento, ausência e fila de envio.
 - `Build KMP iOS`: testes do `:shared` no simulador do iOS e o framework do Kotlin.
 - O APK do CI sai **sem chave do Google**, de propósito: o repositório é público e qualquer pessoa logada pode baixar os artefatos e extrair a chave do APK.
 

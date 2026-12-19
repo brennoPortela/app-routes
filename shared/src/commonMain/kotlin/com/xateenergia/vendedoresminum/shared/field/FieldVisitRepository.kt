@@ -64,6 +64,10 @@ class FieldVisitRepository(
         stopDao.upsertAll(stops.map { it.toEntity(routeId) })
     }
 
+    /** A parada ja esta guardada? Quem so precisa garantir a parada nao apaga os dados dela. */
+    suspend fun hasStop(routeId: String, stopId: String): Boolean =
+        stopDao.getRoute(routeId).any { it.stopId == stopId }
+
     fun observeRoute(routeId: String): Flow<List<FieldStopState>> = combine(
         stopDao.observeRoute(routeId),
         progressDao.observeRoute(routeId),
