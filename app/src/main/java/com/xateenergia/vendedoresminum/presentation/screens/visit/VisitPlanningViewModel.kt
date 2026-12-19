@@ -23,6 +23,7 @@ import com.xateenergia.vendedoresminum.shared.route.RouteStop
 import com.xateenergia.vendedoresminum.shared.visit.StopEvent
 import com.xateenergia.vendedoresminum.shared.visit.StopPhase
 import com.xateenergia.vendedoresminum.shared.visit.StopReason
+import com.xateenergia.vendedoresminum.shared.visit.StopTransition
 import com.xateenergia.vendedoresminum.utils.PhotoCompressor
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +44,9 @@ import com.xateenergia.vendedoresminum.utils.GeoUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -76,10 +79,14 @@ class VisitPlanningViewModel @Inject constructor(
     private val customerQuery = MutableStateFlow("")
     private var searchJob: Job? = null
     private var roadRouteJob: Job? = null
+    /** Pontos da ultima rota calculada pelo Google: a mesma rota nao e paga de novo. */
+    private var lastRoadRouteCoordinates: List<Coordinate>? = null
     private var attendanceJob: Job? = null
     private var observedAttendanceRouteId: String? = null
     private var locationCallback: LocationCallback? = null
     private var routeTelemetrySession: RouteTelemetrySession? = null
+    /** Check-in em gravacao: um segundo toque nao cria outro atendimento. */
+    private var checkInInFlight = false
 
     init {
         viewModelScope.launch {
@@ -585,10 +592,19 @@ class VisitPlanningViewModel @Inject constructor(
                 }
                 return@launch
             }
+            // Mesma rota ja calculada: nao chama o Google de novo (cota).
+            if (routeCoordinates == lastRoadRouteCoordinates && _state.value.roadRoutePoints.isNotEmpty()) {
+                _state.update { it.copy(isRouteLoading = false) }
+                return@launch
+            }
             _state.update { it.copy(isRouteLoading = true, message = null) }
+            // Marcar varios clientes em sequencia cancela este job antes da chamada:
+            // so a selecao final e calculada (cada chamada e cobrada).
+            delay(ROAD_ROUTE_DEBOUNCE_MILLIS)
             runCatching {
                 directionsRepository.getDrivingRoute(routeCoordinates)
             }.onSuccess { roadRoute ->
+                lastRoadRouteCoordinates = routeCoordinates
                 _state.update {
                     it.copy(
                         roadRoutePoints = roadRoute.points,
@@ -600,6 +616,9 @@ class VisitPlanningViewModel @Inject constructor(
                     )
                 }
             }.onFailure { throwable ->
+                // Calculo cancelado porque a selecao mudou: nao e erro para o vendedor.
+                if (throwable is CancellationException) throw throwable
+                lastRoadRouteCoordinates = null
                 _state.update {
                     it.copy(
                         roadRoutePoints = emptyList(),
@@ -609,7 +628,7 @@ class VisitPlanningViewModel @Inject constructor(
                         isNavigationActive = false,
                         navigationWaypoints = emptyList(),
                         isRouteLoading = false,
-                        message = throwable.message ?: "Nao foi possivel calcular a rota pelas ruas."
+                        message = throwable.message ?: "Não foi possível calcular a rota pelas ruas."
                     )
                 }
             }
@@ -891,6 +910,7 @@ class VisitPlanningViewModel @Inject constructor(
             openAttendance(customer)
             return
         }
+        if (checkInInFlight) return
         val routeId = telemetryRouteId(current)
         val stopId = current.telemetryStopId(customer)
         val location = current.currentLocation
@@ -918,13 +938,25 @@ class VisitPlanningViewModel @Inject constructor(
             updatedAt = now
         )
 
+        checkInInFlight = true
         viewModelScope.launch {
-            visitAttendanceRepository.save(attendance)
-            // O cronometro vem do horario gravado: sobrevive a fechar o app.
-            runCatching {
+            val started = runCatching {
+                // Primeiro a regra do campo: parada pulada volta para a rota; parada
+                // ja encerrada recusa. Antes o check-in era gravado so no aparelho e
+                // a visita nunca entrava na fila de envio.
                 ensureFieldStop(_state.value, customer)?.let { (fieldRouteId, fieldStopId) ->
-                    fieldVisitRepository.apply(fieldRouteId, fieldStopId, StopEvent.CheckIn(now))
+                    if (fieldVisitRepository.progressOf(fieldRouteId, fieldStopId).phase == StopPhase.SKIPPED) {
+                        fieldVisitRepository.applyOrFail(fieldRouteId, fieldStopId, StopEvent.UndoSkip)
+                    }
+                    // O cronometro vem do horario gravado: sobrevive a fechar o app.
+                    fieldVisitRepository.applyOrFail(fieldRouteId, fieldStopId, StopEvent.CheckIn(now))
                 }
+                visitAttendanceRepository.save(attendance)
+            }
+            checkInInFlight = false
+            started.onFailure { throwable ->
+                showMessage(throwable.userMessage("Não foi possível iniciar o check-in. Tente novamente."))
+                return@launch
             }
             _state.update {
                 it.copy(
@@ -974,7 +1006,10 @@ class VisitPlanningViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            visitAttendanceRepository.save(checkedOut)
+            runCatching { visitAttendanceRepository.save(checkedOut) }.onFailure { throwable ->
+                showMessage(throwable.userMessage("Não foi possível salvar o check-out. Tente novamente."))
+                return@launch
+            }
             _state.update {
                 it.copy(
                     activeAttendance = checkedOut,
@@ -1382,8 +1417,12 @@ class VisitPlanningViewModel @Inject constructor(
     fun removeAttendancePhoto(photoId: String) {
         val photo = _state.value.attendancePhotos.firstOrNull { it.id == photoId } ?: return
         viewModelScope.launch {
-            fieldVisitRepository.removePhoto(photoId)
-            withContext(Dispatchers.IO) { File(photo.filePath).delete() }
+            // Depois do check-out a foto ja esta no registro enviado: fica.
+            if (fieldVisitRepository.removePhoto(photoId)) {
+                withContext(Dispatchers.IO) { File(photo.filePath).delete() }
+            } else {
+                showMessage("Esta parada já foi encerrada; a foto foi mantida.")
+            }
         }
     }
 
@@ -1430,10 +1469,14 @@ class VisitPlanningViewModel @Inject constructor(
             updatedAt = now
         )
         finishAttendance(customer, completed) { routeId, stopId ->
-            if (fieldVisitRepository.progressOf(routeId, stopId).phase != StopPhase.CHECKED_IN) {
-                fieldVisitRepository.apply(routeId, stopId, StopEvent.CheckIn(active.checkInAt))
+            val phase = fieldVisitRepository.progressOf(routeId, stopId).phase
+            if (phase == StopPhase.SKIPPED) {
+                fieldVisitRepository.applyOrFail(routeId, stopId, StopEvent.UndoSkip)
             }
-            fieldVisitRepository.apply(routeId, stopId, StopEvent.CheckOut(feedback, completed.checkOutAt ?: now))
+            if (phase != StopPhase.CHECKED_IN && phase != StopPhase.VISITED) {
+                fieldVisitRepository.applyOrFail(routeId, stopId, StopEvent.CheckIn(active.checkInAt))
+            }
+            fieldVisitRepository.applyOrFail(routeId, stopId, StopEvent.CheckOut(feedback, completed.checkOutAt ?: now))
         }
     }
 
@@ -1490,7 +1533,10 @@ class VisitPlanningViewModel @Inject constructor(
             updatedAt = now
         )
         finishAttendance(customer, absent) { routeId, stopId ->
-            fieldVisitRepository.apply(routeId, stopId, StopEvent.MarkAbsent(reason, cleanNote, now))
+            if (fieldVisitRepository.progressOf(routeId, stopId).phase == StopPhase.SKIPPED) {
+                fieldVisitRepository.applyOrFail(routeId, stopId, StopEvent.UndoSkip)
+            }
+            fieldVisitRepository.applyOrFail(routeId, stopId, StopEvent.MarkAbsent(reason, cleanNote, now))
         }
     }
 
@@ -1499,12 +1545,19 @@ class VisitPlanningViewModel @Inject constructor(
         attendance: VisitAttendance,
         recordInField: suspend (routeId: String, stopId: String) -> Unit
     ) {
+        // Duplo toque em check-out/ausencia: o segundo e ignorado (marcado antes
+        // de qualquer espera, entao nao ha corrida).
+        if (_state.value.isSavingAttendance) return
+        _state.update { it.copy(isSavingAttendance = true, message = null) }
         viewModelScope.launch {
-            _state.update { it.copy(isSavingAttendance = true, message = null) }
             runCatching {
+                // Primeiro a regra do campo (que poe na fila de envio). Se ela
+                // recusar, nada e gravado e o vendedor ve o motivo.
+                val fieldStop = ensureFieldStop(_state.value, customer)
+                fieldStop?.let { (routeId, stopId) -> recordInField(routeId, stopId) }
                 visitAttendanceRepository.save(attendance)
-                ensureFieldStop(_state.value, customer)?.let { (routeId, stopId) -> recordInField(routeId, stopId) }
-            }.onSuccess {
+                fieldStop != null
+            }.onSuccess { queued ->
                 photosJob?.cancel()
                 _state.update { state ->
                     val advanced = state.copy(
@@ -1521,8 +1574,15 @@ class VisitPlanningViewModel @Inject constructor(
                         ?.customer?.name
                     advanced.copy(
                         message = buildString {
-                            append("Atendimento de ${customer.name} salvo (pendente de envio).")
-                            append(nextName?.let { " Próxima parada: $it." } ?: " Não há outra parada pendente.")
+                            append("Atendimento de ${customer.name} salvo")
+                            append(if (queued) " (pendente de envio)." else " no aparelho.")
+                            append(
+                                when {
+                                    nextName != null -> " Próxima parada: $nextName."
+                                    advanced.pendingStops().isNotEmpty() -> " Restam paradas em Pendências."
+                                    else -> " Não há outra parada pendente."
+                                }
+                            )
                         }
                     )
                 }
@@ -1530,7 +1590,7 @@ class VisitPlanningViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isSavingAttendance = false,
-                        message = throwable.message ?: "Nao foi possivel salvar o atendimento. Tente novamente."
+                        message = throwable.userMessage("Não foi possível salvar o atendimento. Tente novamente.")
                     )
                 }
             }
@@ -1648,6 +1708,23 @@ private fun VisitUiState.withNavigationTarget(
     )
 }
 
+/** Aplica o evento do campo; recusa da regra vira erro com a mensagem para o vendedor. */
+private suspend fun com.xateenergia.vendedoresminum.shared.field.FieldVisitRepository.applyOrFail(
+    routeId: String,
+    stopId: String,
+    event: StopEvent
+) {
+    val transition = apply(routeId, stopId, event)
+    if (transition is StopTransition.Rejected) throw FieldRuleRejected(transition.message)
+}
+
+/** Recusa de uma regra do campo; a mensagem ja esta pronta para o vendedor. */
+private class FieldRuleRejected(message: String) : IllegalStateException(message)
+
+/** So mostra a mensagem do erro quando ela foi escrita para o vendedor. */
+private fun Throwable.userMessage(fallback: String): String =
+    if (this is FieldRuleRejected) message ?: fallback else fallback
+
 /** Todas as paradas sem visita concluida, inclusive retornos necessarios. */
 fun VisitUiState.pendingStops(): List<NearbyCustomer> {
     return optimizedStops.filter { stop -> stopVisitStatuses[stop.customer.id] != "visited" }
@@ -1717,6 +1794,8 @@ private fun VisitAttendance.pendingStepMessage(action: String): String {
     }
 }
 private const val MAX_TELEMETRY_ACCURACY_METERS = 75f
+/** Espera a selecao de clientes parar antes de pedir a rota ao Google. */
+private const val ROAD_ROUTE_DEBOUNCE_MILLIS = 800L
 private const val MAX_TELEMETRY_INTERVAL_MILLIS = 120_000L
 private const val MAX_TELEMETRY_SEGMENT_METERS = 2_000.0
 private const val MIN_MOVEMENT_DISTANCE_METERS = 10.0

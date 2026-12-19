@@ -67,7 +67,7 @@ class SettingsViewModel @Inject constructor(
                 plannedRouteRepository.deleteAll()
                 customerRepository.deleteAll()
             }.onSuccess {
-                transient.update { it.copy(isClearing = false, message = "Dados deste aparelho apagados.") }
+                transient.update { it.copy(isClearing = false, message = "Rotas planejadas e clientes apagados. As visitas do campo continuam guardadas.") }
             }.onFailure { throwable ->
                 transient.update {
                     it.copy(

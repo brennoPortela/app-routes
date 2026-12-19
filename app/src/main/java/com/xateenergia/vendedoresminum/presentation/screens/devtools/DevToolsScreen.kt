@@ -144,10 +144,11 @@ internal fun DevToolsContent(
 
             MinumCard(modifier = Modifier.fillMaxWidth()) {
                 val pending = state.stops.count { it.sync == StopSyncState.PENDING }
+                val failed = state.stops.count { it.sync == StopSyncState.FAILED }
                 val sent = state.stops.count { it.sync == StopSyncState.SENT }
                 MinumCardHeader(
                     title = "Fila de envio",
-                    help = "Pendentes: $pending · Enviados: $sent. O envio simulado leva alguns segundos."
+                    help = "Pendentes: $pending · Com falha: $failed · Enviados: $sent. O envio simulado leva alguns segundos."
                 )
                 Row(
                     modifier = Modifier
@@ -250,5 +251,6 @@ private fun StopPhase.label(): String = when (this) {
 private fun StopSyncState.tone(): MinumTone = when (this) {
     StopSyncState.LOCAL_DRAFT -> MinumTone.Neutral
     StopSyncState.PENDING -> MinumTone.Caution
+    StopSyncState.FAILED -> MinumTone.Bad
     StopSyncState.SENT -> MinumTone.Good
 }

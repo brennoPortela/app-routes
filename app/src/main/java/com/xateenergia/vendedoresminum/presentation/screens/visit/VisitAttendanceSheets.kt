@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -251,12 +252,15 @@ private fun VisitSessionSheet(
     onCompleteVisit: (VisitCompletion) -> Unit,
     onMarkAbsent: (StopReason, String?) -> Unit
 ) {
-    var feedback by remember(attendance.id) { mutableStateOf(draftFeedback) }
-    var showAbsence by remember(attendance.id) { mutableStateOf(false) }
-    var showDetails by remember(attendance.id) { mutableStateOf(false) }
-    var commercialOutcome by remember(attendance.id) { mutableStateOf<String?>(null) }
-    var nextAction by remember(attendance.id) { mutableStateOf("") }
-    var nextActionDueDate by remember(attendance.id) { mutableStateOf("") }
+    // rememberSaveable: girar a tela ou o sistema recriar a Activity nao apaga o que foi digitado.
+    var feedback by rememberSaveable(attendance.id) { mutableStateOf(draftFeedback) }
+    var showAbsence by rememberSaveable(attendance.id) { mutableStateOf(false) }
+    var showDetails by rememberSaveable(attendance.id) { mutableStateOf(false) }
+    var commercialOutcome by rememberSaveable(attendance.id) { mutableStateOf<String?>(null) }
+    var nextAction by rememberSaveable(attendance.id) { mutableStateOf("") }
+    var nextActionDueDate by rememberSaveable(attendance.id) { mutableStateOf("") }
+    // Check-out ou ausencia enviados: a ficha fecha sem regravar rascunho.
+    var submitted by remember(attendance.id) { mutableStateOf(false) }
     var showReturnDatePicker by remember(attendance.id) { mutableStateOf(false) }
     var voiceUnavailable by remember(attendance.id) { mutableStateOf(false) }
     var cameraUnavailable by remember(attendance.id) { mutableStateOf(false) }
@@ -272,6 +276,17 @@ private fun VisitSessionSheet(
         if (feedback == draftFeedback) return@LaunchedEffect
         delay(DRAFT_SAVE_DELAY_MILLIS)
         onDraftChange(feedback)
+    }
+    // Fechar a ficha logo depois de digitar cancelava o autosave acima e o fim
+    // do texto se perdia. Ao sair, grava o que ainda nao foi salvo.
+    val latestFeedback by rememberUpdatedState(feedback)
+    val latestDraft by rememberUpdatedState(draftFeedback)
+    val latestSubmitted by rememberUpdatedState(submitted)
+    val latestOnDraftChange by rememberUpdatedState(onDraftChange)
+    DisposableEffect(attendance.id) {
+        onDispose {
+            if (!latestSubmitted && latestFeedback != latestDraft) latestOnDraftChange(latestFeedback)
+        }
     }
 
     val startVoice = rememberVoiceInput(
@@ -296,7 +311,10 @@ private fun VisitSessionSheet(
             AbsencePanel(
                 isSaving = isSaving,
                 onCancel = { showAbsence = false },
-                onConfirm = onMarkAbsent
+                onConfirm = { reason, note ->
+                    submitted = true
+                    onMarkAbsent(reason, note)
+                }
             )
             return@MinumBottomSheet
         }
@@ -404,6 +422,7 @@ private fun VisitSessionSheet(
             enabled = feedbackCheck.isValid && !isSaving,
             loading = isSaving,
             onClick = {
+                submitted = true
                 onCompleteVisit(
                     VisitCompletion(
                         feedback = feedback,
