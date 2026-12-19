@@ -1,18 +1,31 @@
 name: Build Android (testes e APK de debug)
 
-# Roda os testes, gera as capturas de tela (360 e 411 dp) e o APK de debug.
-# Sem o secret GOOGLE_MAPS_API_KEY o APK sai sem chave: o app abre e funciona,
-# so a navegacao pelo Google fica indisponivel.
+# Confere, em todo push e PR:
+#  - testes do :shared (regras do campo, fila de envio, importacao de rota);
+#  - testes do :app e capturas de tela (360 e 411 dp) comparadas com as aprovadas;
+#  - Android Lint (erro novo derruba o build);
+#  - APK de debug e build de release;
+#  - esquema dos bancos (Room) atualizado no Git.
+#
+# O APK de debug sai SEM chave do Google, de proposito: o repositorio e publico e
+# qualquer pessoa logada pode baixar os artefatos e extrair a chave do APK.
 on:
   push:
-    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
+    branches: [ "main", "campo/**" ]
   pull_request:
-    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
 
     steps:
       - name: Clonar o repositório
@@ -27,14 +40,29 @@ jobs:
 
       - name: Configurar cache do Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Só a main grava o cache; branches leem.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Testes e APK de debug
-        env:
-          # Opcional. Vazio = APK sem chave do Google.
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+      - name: Testes do shared e do app, capturas de tela comparadas
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :shared:testDebugUnitTest :app:testDebugUnitTest :app:assembleDebug :app:compileReleaseKotlin
+          ./gradlew --no-daemon --stacktrace :shared:testDebugUnitTest :app:verifyPaparazziDebug
+
+      - name: Android Lint
+        run: ./gradlew --no-daemon --stacktrace :app:lintDebug
+
+      - name: APK de debug (sem chave) e build de release
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleRelease
+
+      - name: Esquema dos bancos atualizado no Git
+        run: |
+          changes=$(git status --porcelain -- shared/schemas app/schemas)
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            echo "::error title=Esquema do banco::O esquema do Room mudou e não está no Git. Faça um commit com [gravar-esquema] para o CI gravar, e confira se há migração."
+            exit 1
+          fi
 
       - name: Enviar o APK de debug
         uses: actions/upload-artifact@v4
@@ -43,12 +71,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Enviar as capturas de tela
+      - name: Enviar as diferenças das capturas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas-diferentes
+          path: |
+            app/build/paparazzi/failures/
+            app/build/reports/paparazzi/
+          if-no-files-found: ignore
+
+      - name: Enviar o relatório do Lint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: capturas-360-411dp
-          path: app/build/reports/paparazzi/debug/images/
+          name: relatorio-lint
+          path: app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
 
       - name: Enviar o resultado dos testes
@@ -57,6 +95,45 @@ jobs:
         with:
           name: resultado-dos-testes
           path: |
-            app/build/test-results/testDebugUnitTest/
-            shared/build/test-results/testDebugUnitTest/
+            app/build/test-results/
+            shared/build/test-results/
           if-no-files-found: ignore
+
+      - name: Resumo dos testes
+        if: always()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          total = failures = errors = skipped = 0
+          failed = []
+          for path in glob.glob('**/build/test-results/**/*.xml', recursive=True):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for suite in ([root] if root.tag == 'testsuite' else root.iter('testsuite')):
+                  total += int(suite.get('tests', 0)); failures += int(suite.get('failures', 0))
+                  errors += int(suite.get('errors', 0)); skipped += int(suite.get('skipped', 0))
+                  for case in suite.iter('testcase'):
+                      if case.find('failure') is not None or case.find('error') is not None:
+                          failed.append(f"{case.get('classname')}.{case.get('name')}")
+          print("### Testes")
+          print(f"| Total | Falhas | Erros | Pulados |\n|---|---|---|---|\n| {total} | {failures} | {errors} | {skipped} |")
+          for name in failed[:50]:
+              print(f"- ❌ `{name}`")
+          PY
+
+  segredos:
+    # Procura chaves e tokens no código e no histórico (o repositório é público).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Clonar o repositório (histórico completo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Procurar segredos com o gitleaks
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.21.2 \
+            detect --source /repo --redact --verbose --exit-code 1

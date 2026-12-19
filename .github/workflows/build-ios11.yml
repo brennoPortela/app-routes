@@ -2,14 +2,21 @@ name: Build KMP iOS (Dispositivo Físico)
 
 on:
   push:
-    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
+    branches: [ "main", "campo/**" ]
   pull_request:
-    branches: [ "main", "feat/estilo-rotas-mobile", "feat/fluxo-campo-offline" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: macos-latest
+    timeout-minutes: 60
     # Os passos de assinatura (2 a 5) so rodam quando os segredos da Apple
     # existem. Sem eles, o workflow confere so a compilacao do Kotlin para iOS.
     env:
@@ -28,7 +35,9 @@ jobs:
           java-version: '21'
 
       - name: Configurar cache do Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - name: Configurar Ambiente e Diretórios
         run: |
@@ -36,8 +45,21 @@ jobs:
           echo "export JAVA_HOME=$JAVA_HOME" > iosApp/.xcode.env
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
+      - name: Testes do shared no iOS (simulador)
+        # As mesmas regras do campo, agora rodando em Kotlin/Native com o banco
+        # (Room + SQLite) de verdade do iOS.
+        run: ./gradlew --no-daemon --stacktrace :shared:iosSimulatorArm64Test
+
       - name: 1. Compilar o código Kotlin (Gera o framework)
-        run: ./gradlew :shared:assembleSharedDebugXCFramework
+        run: ./gradlew --no-daemon --stacktrace :shared:assembleSharedDebugXCFramework
+
+      - name: Enviar o resultado dos testes do iOS
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-dos-testes-ios
+          path: shared/build/test-results/
+          if-no-files-found: ignore
 
       - name: Injeção de Código - Destruir Ciclo do Xcode
         run: |
