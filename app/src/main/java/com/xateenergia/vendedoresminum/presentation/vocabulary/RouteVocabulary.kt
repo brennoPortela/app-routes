@@ -123,10 +123,10 @@ object RouteVocabulary {
         normalize(routeStatus) in executedRouteStatuses ||
         stopStatuses.any { normalize(it) in executedStopStatuses }
 
-    const val AUDIT_LOCK_TITLE = "Rota com execução registrada (trava de auditoria)."
+    const val AUDIT_LOCK_TITLE = "Rota já iniciada"
     const val AUDIT_LOCK_MESSAGE =
-        "Já existe navegação, check-in ou feedback. Vendedor e paradas ficam protegidos " +
-            "e a rota não pode ser alterada nem excluída."
+        "As paradas e os atendimentos registrados não podem mais ser alterados. " +
+            "Você ainda pode corrigir o status da rota."
 
     private fun normalize(value: String?): String {
         if (value.isNullOrBlank()) return ""

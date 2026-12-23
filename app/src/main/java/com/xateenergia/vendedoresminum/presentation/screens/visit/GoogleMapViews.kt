@@ -279,6 +279,7 @@ internal fun GoogleNavigationExperience(
     val navigationTarget = state.optimizedStops
         .firstOrNull { it.customer.id == state.navigationTargetCustomerId }
     val targetCoordinate = navigationTarget?.customer?.navigationCoordinate
+    val openCustomer = state.openAttendanceCustomer()
     // So a parada e o ponto definem o destino; a posicao do vendedor nao entra,
     // senao cada atualizacao do GPS mandaria (e cobraria) um destino novo.
     val targetKey = navigationTarget?.let { stop ->
@@ -386,10 +387,14 @@ internal fun GoogleNavigationExperience(
             activeNavigator.clearDestinations()
             activeNavigator.simulator.unsetUserLocation()
             NavigationSession.guard.release()
-            presentation = NavigationPresentationState(
-                statusMessage = "Nenhuma parada ativa",
-                statusDetail = "Escolha uma pendência para continuar"
-            )
+            presentation = if (state.pendingStops().isEmpty()) {
+                NavigationPresentationState(statusMessage = null, statusDetail = null)
+            } else {
+                NavigationPresentationState(
+                    statusMessage = "Nenhuma parada ativa",
+                    statusDetail = "Escolha uma pendência para continuar"
+                )
+            }
             return@LaunchedEffect
         }
 
@@ -497,9 +502,10 @@ internal fun GoogleNavigationExperience(
             onRetry = { attempt++ },
             onBottomPanelHeightChange = { overlayBottomPx = it },
             modifier = Modifier.fillMaxSize(),
-            onCheckIn = navigationTarget?.customer
-                ?.takeIf { presentation.hasArrived }
+            onCheckIn = (openCustomer ?: navigationTarget?.customer?.takeIf { presentation.hasArrived })
                 ?.let { customer -> { currentOnStopMarkerClick(customer) } },
+            checkInLabel = if (openCustomer != null) CONTINUE_ATTENDANCE_LABEL else CHECK_IN_LABEL,
+            skipsCurrentStop = !state.currentTargetHasOutcome(),
             // Plano B discreto, tambem quando a navegacao do app falha.
             onOpenInMaps = targetCoordinate?.let { point -> { ExternalIntents.navigate(context, point); Unit } }
         )

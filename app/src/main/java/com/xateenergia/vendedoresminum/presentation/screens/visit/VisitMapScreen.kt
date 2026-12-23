@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -62,6 +63,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,7 +145,10 @@ fun VisitMapScreen(
     val context = LocalContext.current
     var showCustomerPicker by remember { mutableStateOf(false) }
     val navigationMode = remember(context) { navigationModeFromConfig(context) }
-    var showSkipDialog by remember { mutableStateOf(false) }
+    var showSkipDialog by rememberSaveable { mutableStateOf(false) }
+    var locationDenied by rememberSaveable { mutableStateOf(false) }
+    // "Minha posicao" pediu a permissao: ao conceder, ja usa a posicao, sem um segundo toque.
+    var useLocationWhenGranted by rememberSaveable { mutableStateOf(false) }
     // Sem desfecho na parada atual, "Proxima" vira "pular" e pede o motivo.
     val onNextStop = {
         if (state.currentTargetHasOutcome()) viewModel.navigateToNextStop() else showSkipDialog = true
@@ -152,11 +157,18 @@ fun VisitMapScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
+        // Pedido interrompido (ex.: a tela girou): nao e uma recusa.
+        if (permissions.isEmpty()) return@rememberLauncherForActivityResult
         val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        if (granted) {
-            viewModel.startLocationTracking()
+        locationDenied = !granted
+        when {
+            granted && useLocationWhenGranted -> viewModel.useCurrentLocation()
+            granted -> viewModel.startLocationTracking()
+            // Na abertura da rota compartilhada a propria tela explica a recusa.
+            sharedRouteId == null || state.isNavigationActive -> viewModel.onLocationPermissionDenied()
         }
+        useLocationWhenGranted = false
     }
 
     val requestCurrentLocation = {
@@ -171,6 +183,7 @@ fun VisitMapScreen(
         if (hasFine || hasCoarse) {
             viewModel.useCurrentLocation()
         } else {
+            useLocationWhenGranted = true
             permissionLauncher.launch(
                 arrayOf(
                     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -300,14 +313,21 @@ fun VisitMapScreen(
                     onStopMarkerClick = viewModel::openAttendance
                 )
             }
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-
             val attendanceCustomer = state.attendanceCustomerId?.let { customerId ->
                 state.optimizedStops.firstOrNull { it.customer.id == customerId }?.customer
                     ?: state.nearbyCustomers.firstOrNull { it.customer.id == customerId }?.customer
+            }
+            // As gavetas abrem por cima da tela: com uma aberta, o aviso aparece dentro dela.
+            val sheetOpen = state.showIncompleteRouteDialog || state.showPendingStopsSheet ||
+                (showSkipDialog && targetName != null) ||
+                (attendanceCustomer != null && state.attendancePanelMode != AttendancePanelMode.HIDDEN)
+            if (!sheetOpen) {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                )
             }
             if (attendanceCustomer != null && state.attendancePanelMode != AttendancePanelMode.HIDDEN) {
                 VisitAttendanceSheet(
@@ -327,7 +347,8 @@ fun VisitMapScreen(
                     onPhotoCaptured = { path -> viewModel.addAttendancePhoto(attendanceCustomer, path) },
                     onRemovePhoto = viewModel::removeAttendancePhoto,
                     onCompleteVisit = { completion -> viewModel.completeVisit(attendanceCustomer, completion) },
-                    onMarkAbsent = { reason, note -> viewModel.markAbsent(attendanceCustomer, reason, note) }
+                    onMarkAbsent = { reason, note -> viewModel.markAbsent(attendanceCustomer, reason, note) },
+                    snackbarHostState = snackbarHostState
                 )
             }
             if (showSkipDialog && targetName != null) {
@@ -350,7 +371,8 @@ fun VisitMapScreen(
                     totalStops = state.optimizedStops.size,
                     isSaving = state.isFinishingNavigation,
                     onDismiss = viewModel::dismissIncompleteRouteDialog,
-                    onConfirm = viewModel::finishNavigationAsNotCompleted
+                    onConfirm = viewModel::finishNavigationAsNotCompleted,
+                    snackbarHostState = snackbarHostState
                 )
             }
             if (state.showPendingStopsSheet) {
@@ -361,7 +383,8 @@ fun VisitMapScreen(
                     onPauseRoute = {
                         viewModel.dismissPendingStops()
                         viewModel.pauseRoute()
-                    }
+                    },
+                    snackbarHostState = snackbarHostState
                 )
             }
         }
@@ -377,6 +400,8 @@ fun VisitMapScreen(
             hasLocation = state.currentLocation != null,
             isLoading = state.isRouteLoading,
             message = state.message,
+            locationDenied = locationDenied,
+            onOpenAppSettings = { ExternalIntents.openAppSettings(context) },
             onBack = onBack,
             onRequestLocation = requestSharedRouteLocation,
             onRetry = {
@@ -419,8 +444,7 @@ fun VisitMapScreen(
                     onSelectAll = viewModel::selectAllNearby,
                     onClearSelection = viewModel::clearSelection,
                     onOptimize = viewModel::optimizeRoute,
-                    onSave = viewModel::saveRoute,
-                    onStartNavigation = viewModel::startNavigation,
+                    onSaveAndStart = viewModel::saveRoute,
                     onCustomerSelected = viewModel::toggleCustomerSelection,
                     onCustomerClick = onCustomerClick,
                     onCallClick = { phone -> ExternalIntents.dial(context, phone) }
@@ -461,7 +485,8 @@ internal fun PendingStopsSheet(
     state: VisitUiState,
     onDismiss: () -> Unit,
     onNavigateToStop: (Long) -> Unit,
-    onPauseRoute: () -> Unit = {}
+    onPauseRoute: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null
 ) {
     val pendingStops = state.pendingStops()
     // Fila de envio: o vendedor ve o que ja saiu do aparelho e o que ainda espera internet.
@@ -477,6 +502,7 @@ internal fun PendingStopsSheet(
         title = "Pendências da rota",
         subtitle = "Escolha a parada para a qual deseja navegar. Nenhum atendimento será apagado.",
         onDismiss = onDismiss,
+        snackbarHostState = snackbarHostState,
         headerTrailing = {
             MinumPill(text = MinumFormat.integer(pendingStops.size), tone = MinumTone.Mint, small = true, dot = false)
         }
@@ -567,8 +593,7 @@ internal fun RouteBottomSheetContent(
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onOptimize: () -> Unit,
-    onSave: () -> Unit,
-    onStartNavigation: () -> Unit,
+    onSaveAndStart: () -> Unit,
     onCustomerSelected: (Long) -> Unit,
     onCustomerClick: (Long) -> Unit,
     onCallClick: (String?) -> Unit
@@ -590,8 +615,7 @@ internal fun RouteBottomSheetContent(
                 onSelectAll = onSelectAll,
                 onClearSelection = onClearSelection,
                 onOptimize = onOptimize,
-                onSave = onSave,
-                onStartNavigation = onStartNavigation
+                onSaveAndStart = onSaveAndStart
             )
         }
         if (state.optimizedStops.isNotEmpty()) {
@@ -642,7 +666,7 @@ internal fun RouteBottomSheetContent(
                 EmptyState(
                     title = if (state.origin == null) "Defina o ponto de partida" else "Nenhum cliente no raio",
                     message = if (state.origin == null) {
-                        "Use endereço, coordenadas, toque no mapa, sua posição ou um cliente da base."
+                        "Use sua posição, um cliente, um toque no mapa ou coordenadas."
                     } else {
                         "Aumente o raio ou ajuste os filtros."
                     },
@@ -760,7 +784,29 @@ private fun ProspectPanel(
             }
         }
 
-        PlannerFieldLabel("Coordenadas do ponto de partida")
+        // Primeiro os caminhos de um toque; coordenadas digitadas sao a excecao.
+        MinumButton(
+            text = if (state.isLocating) "Localizando" else "Usar minha posição",
+            onClick = onUseCurrentLocation,
+            loading = state.isLocating,
+            variant = MinumButtonVariant.Secondary,
+            icon = Icons.Default.MyLocation,
+            modifier = Modifier.fillMaxWidth()
+        )
+        MinumButton(
+            text = "Escolher um cliente",
+            onClick = onPickCustomer,
+            variant = MinumButtonVariant.Secondary,
+            icon = Icons.Default.Business,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = "Você também pode tocar no mapa para marcar o ponto de partida.",
+            style = MinumTextStyles.Help,
+            color = MinumColors.TextSecondary
+        )
+
+        PlannerFieldLabel("Ou digite as coordenadas")
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
@@ -790,32 +836,6 @@ private fun ProspectPanel(
             variant = MinumButtonVariant.Outline,
             icon = Icons.Default.LocationOn,
             modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-        ) {
-            MinumButton(
-                text = if (state.isLocating) "Localizando" else "Minha posição",
-                onClick = onUseCurrentLocation,
-                enabled = !state.isLocating,
-                variant = MinumButtonVariant.Secondary,
-                icon = Icons.Default.MyLocation,
-                modifier = Modifier.weight(1f)
-            )
-            MinumButton(
-                text = "Cliente base",
-                onClick = onPickCustomer,
-                variant = MinumButtonVariant.Secondary,
-                icon = Icons.Default.Business,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Text(
-            text = "Você também pode tocar no mapa para marcar o ponto de partida.",
-            style = MinumTextStyles.Help,
-            color = MinumColors.TextSecondary
         )
     }
 }
@@ -1004,15 +1024,17 @@ private fun IncompleteRouteSheet(
     totalStops: Int,
     isSaving: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    snackbarHostState: SnackbarHostState? = null
 ) {
-    var reason by remember { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf("") }
     val isReasonValid = reason.trim().isNotBlank()
 
     MinumBottomSheet(
         eyebrow = "Encerrar navegação",
         title = "Encerrar rota não realizada",
         onDismiss = onDismiss,
+        snackbarHostState = snackbarHostState,
         headerTrailing = { MinumStatusPill(RouteVocabulary.NotCompleted, small = true) }
     ) {
         MinumKpiRow {
@@ -1039,7 +1061,6 @@ private fun IncompleteRouteSheet(
             onValueChange = { reason = it },
             label = { Text("Motivo da não realização") },
             placeholder = { Text("Ex.: faltou tempo para concluir as visitas") },
-            isError = reason.isNotBlank() && !isReasonValid,
             supportingText = { Text("Esse motivo será visível no histórico da rota.") },
             modifier = Modifier.fillMaxWidth(),
             minLines = 3,
@@ -1079,6 +1100,8 @@ private fun SharedRouteLaunchingScreen(
     hasLocation: Boolean,
     isLoading: Boolean,
     message: String?,
+    locationDenied: Boolean,
+    onOpenAppSettings: () -> Unit,
     onBack: () -> Unit,
     onRequestLocation: () -> Unit,
     onRetry: () -> Unit,
@@ -1093,6 +1116,8 @@ private fun SharedRouteLaunchingScreen(
     val description = when {
         !hasLoadedRoute && isLoading -> "Estamos buscando as paradas definidas para você."
         !hasLoadedRoute -> message ?: "Não foi possível abrir esta rota agora. Tente novamente em instantes."
+        !hasLocation && locationDenied ->
+            "A localização está bloqueada. Abra os ajustes do celular, toque em Permissões > Localização, libere o acesso e volte aqui."
         !hasLocation -> "Permita a localização para posicionar você no mapa e iniciar a navegação pela rota correta."
         else -> "Seu GPS foi localizado. A navegação desta rota será aberta dentro do aplicativo."
     }
@@ -1152,6 +1177,14 @@ private fun SharedRouteLaunchingScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                if (hasLoadedRoute && !hasLocation && locationDenied) {
+                    MinumButton(
+                        text = "Abrir ajustes do celular",
+                        onClick = onOpenAppSettings,
+                        variant = MinumButtonVariant.Secondary,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 MinumButton(
                     text = "Voltar para Meu dia",
                     onClick = onBack,
@@ -1162,6 +1195,10 @@ private fun SharedRouteLaunchingScreen(
         }
     }
 }
+
+internal const val CHECK_IN_LABEL = "Fazer check-in"
+internal const val REGISTER_ATTENDANCE_LABEL = "Registrar atendimento"
+internal const val CONTINUE_ATTENDANCE_LABEL = "Continuar atendimento"
 
 /**
  * Sobreposicao Compose que deixa a navegacao legivel com uma mao, sem cobrir
@@ -1183,13 +1220,17 @@ internal fun NavigationGuidanceOverlay(
     showMetrics: Boolean = true,
     /** Sem a Routes API: distancia ate a parada, sempre dita "em linha reta". */
     straightLineLabel: String? = null,
-    /** Ao chegar: check-in em destaque. So abre a ficha se o vendedor tocar. */
+    /** Abre a ficha da parada (check-in ou ausencia), sempre por toque do vendedor. */
     onCheckIn: (() -> Unit)? = null,
+    checkInLabel: String = CHECK_IN_LABEL,
+    /** A parada atual ainda nao tem desfecho: seguir em frente e pular, e o botao diz isso. */
+    skipsCurrentStop: Boolean = false,
     /** Alternativa discreta: abre a parada no app Google Maps. */
     onOpenInMaps: (() -> Unit)? = null
 ) {
     val hasActiveDestination = !destinationName.isNullOrBlank()
     val hasAnotherStop = hasActiveDestination && pendingStopCount > 1
+    val isRouteDone = !hasActiveDestination && pendingStopCount == 0
     val distanceLabel = presentation.remainingDistanceMeters?.let(::formatDistance)
         ?: if (presentation.isRouteReady) "Calculando" else MinumMissingValue
     val durationLabel = presentation.remainingDurationSeconds?.let(::formatDuration)
@@ -1294,9 +1335,12 @@ internal fun NavigationGuidanceOverlay(
                     horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xxs)) {
-                        MinumEyebrow("Próxima parada")
+                        MinumEyebrow(if (isRouteDone) "Rota" else "Próxima parada")
                         Text(
-                            text = destinationName ?: "Escolha uma pendência para continuar",
+                            text = when {
+                                isRouteDone -> "Todas as paradas foram visitadas"
+                                else -> destinationName ?: "Escolha uma pendência para continuar"
+                            },
                             style = MinumTextStyles.CardTitle,
                             color = MinumColors.Dark,
                             maxLines = 2,
@@ -1318,14 +1362,14 @@ internal fun NavigationGuidanceOverlay(
 
                 if (onCheckIn != null) {
                     MinumButton(
-                        text = "Fazer check-in",
+                        text = checkInLabel,
                         onClick = onCheckIn,
-                        icon = Icons.Default.Navigation,
+                        icon = Icons.Default.CheckCircle,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                if (showMetrics) {
+                if (showMetrics && hasActiveDestination) {
                 MinumDivider()
 
                 Row(
@@ -1343,28 +1387,44 @@ internal fun NavigationGuidanceOverlay(
                 }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
-                ) {
-                    // Sem icone: em 360 dp o texto cabe inteiro.
-                    MinumButton(
-                        text = "Pendências",
-                        onClick = onShowPendingStops,
-                        enabled = pendingStopCount > 0,
-                        variant = MinumButtonVariant.Outline,
-                        modifier = Modifier.weight(1f)
+                when {
+                    isRouteDone -> MinumButton(
+                        text = "Concluir rota",
+                        onClick = onStopNavigation,
+                        icon = Icons.Default.CheckCircle,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    MinumButton(
-                        text = if (hasAnotherStop) "Próxima" else "Escolher",
-                        onClick = if (hasAnotherStop) onNextStop else onShowPendingStops,
-                        enabled = if (hasAnotherStop) true else pendingStopCount > 0,
-                        icon = Icons.Default.Navigation,
-                        modifier = Modifier.weight(1f)
+
+                    hasAnotherStop -> Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
+                    ) {
+                        // Sem icone: em 360 dp o texto cabe inteiro.
+                        MinumButton(
+                            text = "Pendências",
+                            onClick = onShowPendingStops,
+                            variant = MinumButtonVariant.Outline,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MinumButton(
+                            text = if (skipsCurrentStop) "Pular" else "Próxima",
+                            onClick = onNextStop,
+                            variant = if (skipsCurrentStop) MinumButtonVariant.Outline else MinumButtonVariant.Primary,
+                            icon = if (skipsCurrentStop) null else Icons.Default.Navigation,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Uma pendencia so: "Proxima" abriria a mesma lista.
+                    else -> MinumButton(
+                        text = if (hasActiveDestination) "Pendências" else "Escolher parada",
+                        onClick = onShowPendingStops,
+                        variant = if (hasActiveDestination) MinumButtonVariant.Outline else MinumButtonVariant.Primary,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                Row(
+                if (!isRouteDone) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -1417,8 +1477,7 @@ private fun ResultHeader(
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onOptimize: () -> Unit,
-    onSave: () -> Unit,
-    onStartNavigation: () -> Unit
+    onSaveAndStart: () -> Unit
 ) {
     val routeDistance = state.roadRouteDistanceMeters
     val routeDuration = state.roadRouteDurationSeconds
@@ -1444,6 +1503,8 @@ private fun ResultHeader(
         if (state.isSearching || state.isRouteLoading) {
             MinumBusyBar()
         }
+        // Sem ponto de partida nao ha o que medir, selecionar nem salvar: o proximo passo vem logo abaixo.
+        if (state.origin == null) return@Column
 
         MinumKpiRow {
             val straightLine = state.straightLineDistanceMeters.takeIf { routeDistance == null }
@@ -1494,23 +1555,13 @@ private fun ResultHeader(
             )
         }
 
+        // Um botao so: salvar ja abre a navegacao, e navegar sem salvar deixava
+        // o check-in sem rota onde ser gravado.
         MinumButton(
-            text = when {
-                state.isSaving -> "Salvando rota"
-                else -> "Salvar rota"
-            },
-            onClick = onSave,
-            enabled = selectedCount > 0 && !state.isSaving,
+            text = if (state.isSaving) "Salvando rota" else "Salvar e iniciar navegação",
+            onClick = onSaveAndStart,
+            enabled = selectedCount > 0,
             loading = state.isSaving,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        MinumButton(
-            text = "Iniciar navegação",
-            onClick = onStartNavigation,
-            // A rota pelas ruas e so desenho: sem chave, a navegacao segue a ordem da rota.
-            enabled = state.optimizedStops.isNotEmpty() && !state.isRouteLoading,
-            variant = MinumButtonVariant.Secondary,
             icon = Icons.Default.Navigation,
             modifier = Modifier.fillMaxWidth()
         )
@@ -1537,7 +1588,7 @@ private fun CustomerPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MinumColors.Surface,
-        title = { Text("Selecionar cliente principal", style = MinumTextStyles.SheetTitle) },
+        title = { Text("Começar a rota em qual cliente?", style = MinumTextStyles.SheetTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
                 OutlinedTextField(

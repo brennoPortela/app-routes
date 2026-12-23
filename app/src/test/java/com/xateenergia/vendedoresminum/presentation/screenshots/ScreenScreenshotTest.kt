@@ -217,8 +217,36 @@ class ScreenScreenshotTest(private val width: Width) {
                 onSelectAll = noop,
                 onClearSelection = noop,
                 onOptimize = noop,
-                onSave = noop,
-                onStartNavigation = noop,
+                onSaveAndStart = noop,
+                onCustomerSelected = {},
+                onCustomerClick = {},
+                onCallClick = {}
+            )
+        }
+    }
+
+    /** Sem ponto de partida: so o proximo passo, sem numeros vazios nem botoes desligados. */
+    @Test
+    fun createRouteStart() = shot("25_criar_rota_inicio") {
+        MapPlaceholder {
+            RouteBottomSheetContent(
+                state = VisitUiState(),
+                onLatitudeChange = {},
+                onLongitudeChange = {},
+                onApplyCoordinate = noop,
+                onUseCurrentLocation = noop,
+                onPickCustomer = noop,
+                onRadiusChange = {},
+                onSegmentChange = {},
+                onCityChange = {},
+                onStateChange = {},
+                onStatusChange = {},
+                onOnlyWithPhoneChange = {},
+                onOnlyActiveChange = {},
+                onSelectAll = noop,
+                onClearSelection = noop,
+                onOptimize = noop,
+                onSaveAndStart = noop,
                 onCustomerSelected = {},
                 onCustomerClick = {},
                 onCallClick = {}
@@ -414,6 +442,23 @@ class ScreenScreenshotTest(private val width: Width) {
     fun noKeyNavigation() = shot("21_navegacao_sem_chave") {
         NoKeyNavigationExperience(
             state = navigationState(),
+            modifier = Modifier.fillMaxSize(),
+            onStopNavigation = noop,
+            onNextStop = noop,
+            onShowPendingStops = noop,
+            onStopMarkerClick = {}
+        )
+    }
+
+    /** Todas visitadas: o painel oferece concluir a rota, em vez de pedir uma pendência que não existe. */
+    @Test
+    fun noKeyNavigationDone() = shot("26_navegacao_rota_concluida") {
+        val state = navigationState()
+        NoKeyNavigationExperience(
+            state = state.copy(
+                navigationTargetCustomerId = null,
+                stopVisitStatuses = state.optimizedStops.associate { it.customer.id to "visited" }
+            ),
             modifier = Modifier.fillMaxSize(),
             onStopNavigation = noop,
             onNextStop = noop,

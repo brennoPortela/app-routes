@@ -34,4 +34,11 @@ class MinumFormatTest {
     fun `inteiros usam ponto de milhar`() {
         assertEquals("12.345", MinumFormat.integer(12_345))
     }
+
+    @Test
+    fun `contagem usa singular so para um`() {
+        assertEquals("1 parada", MinumFormat.count(1, "parada", "paradas"))
+        assertEquals("0 paradas", MinumFormat.count(0, "parada", "paradas"))
+        assertEquals("1.248 clientes", MinumFormat.count(1248, "cliente", "clientes"))
+    }
 }

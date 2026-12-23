@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 
@@ -19,6 +20,18 @@ object ExternalIntents {
             context.startActivity(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Erro ao abrir discador", e)
+        }
+    }
+
+    /** Tela do app nos ajustes do Android: e onde se libera uma permissao ja negada. */
+    fun openAppSettings(context: Context) {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (e: ActivityNotFoundException) {
+            Log.e(TAG, "Erro ao abrir os ajustes do app", e)
         }
     }
 

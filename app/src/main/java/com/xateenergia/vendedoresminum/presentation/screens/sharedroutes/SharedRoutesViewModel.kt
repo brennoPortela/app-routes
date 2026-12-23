@@ -1,5 +1,6 @@
 package com.xateenergia.vendedoresminum.presentation.screens.sharedroutes
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xateenergia.vendedoresminum.data.repository.SharedRouteRepository
@@ -18,7 +19,10 @@ class SharedRoutesViewModel @Inject constructor(
 ) : ViewModel() {
     val state: StateFlow<SharedRoutesUiState> = sharedRouteRepository.observeAssignedRoutes()
         .map { routes -> SharedRoutesUiState(routes = routes, isLoading = false) }
-        .catch { throwable -> emit(SharedRoutesUiState(isLoading = false, error = throwable.message)) }
+        .catch { throwable ->
+            Log.w("SharedRoutes", "Falha ao carregar as rotas", throwable)
+            emit(SharedRoutesUiState(isLoading = false, error = "Volte e abra esta tela de novo. Se continuar, avise a administração."))
+        }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
