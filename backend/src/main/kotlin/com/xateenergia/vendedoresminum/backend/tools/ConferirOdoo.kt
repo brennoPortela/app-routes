@@ -23,14 +23,14 @@ import kotlinx.coroutines.runBlocking
  */
 fun main(args: Array<String>) {
     val clienteId = args.valueAfter("--cliente")?.let {
-        it.toLongOrNull() ?: fail("--cliente precisa ser um numero (ID do lead no Odoo)")
+        it.toLongOrNull() ?: fail("--cliente precisa ser um número (ID do lead no Odoo)")
     }
     val postar = "--postar-nota-de-teste" in args
 
     val problems = mutableListOf<String>()
     val config: OdooConfig = BackendConfig.loadOdoo(Env.load(), problems)
         ?: run {
-            System.err.println("Configuracao invalida (ver backend/.env.example):")
+            System.err.println("Configuração inválida (ver backend/.env.example):")
             problems.forEach { System.err.println(" - $it") }
             exitProcess(1)
         }
@@ -39,13 +39,13 @@ fun main(args: Array<String>) {
         if (clienteId == null) fail("--postar-nota-de-teste precisa de --cliente <id>")
         if (config.isProduction) {
             fail(
-                "Recusado: ODOO_DB e a base de PRODUCAO (${config.db}). Notas de teste so numa " +
+                "Recusado: ODOO_DB é a base de PRODUÇÃO (${config.db}). Notas de teste só numa " +
                     "base de staging do Odoo.sh. Sem --postar-nota-de-teste, o comando so le."
             )
         }
     }
 
-    println("Odoo: ${config.url}  base: ${config.db}  usuario: ${config.user}")
+    println("Odoo: ${config.url}  base: ${config.db}  usuário: ${config.user}")
     val client = JsonRpcOdooClient(config, JsonRpcOdooClient.httpClient())
     try {
         runBlocking {
@@ -54,7 +54,7 @@ fun main(args: Array<String>) {
             if (clienteId != null) {
                 val lead = client.findLead(clienteId)
                 if (lead == null) {
-                    println("Lead $clienteId nao encontrado no Odoo (crm.lead).")
+                    println("Lead $clienteId não encontrado no Odoo (crm.lead).")
                     exitProcess(3)
                 }
                 println("Lead: id=${lead.id}  nome=${lead.name}  empresa=${lead.partnerName ?: "-"}")

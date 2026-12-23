@@ -60,7 +60,7 @@ class JsonRpcOdooClient(
     override suspend fun authenticate(): Long = uidLock.withLock {
         cachedUid ?: login().also {
             cachedUid = it
-            log.info("Login no Odoo ok (db={}, usuario={}, uid={})", config.db, config.user, it)
+            log.info("Login no Odoo ok (db={}, usuário={}, uid={})", config.db, config.user, it)
         }
     }
 
@@ -77,7 +77,7 @@ class JsonRpcOdooClient(
         )
         val uid = (result as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         if (uid == null || uid <= 0) {
-            throw OdooException(Kind.AUTH, "O Odoo recusou o usuario ou a chave de API (authenticate devolveu false)")
+            throw OdooException(Kind.AUTH, "O Odoo recusou o usuário ou a chave de API (authenticate devolveu false)")
         }
         return uid
     }
@@ -113,7 +113,7 @@ class JsonRpcOdooClient(
         return result.asId()
             ?: throw OdooException(
                 Kind.DATA,
-                "O Odoo nao devolveu o ID da nota. Confira o historico do cliente antes de reprocessar."
+                "O Odoo não devolveu o ID da nota. Confira o histórico do cliente antes de reprocessar."
             )
     }
 
@@ -191,13 +191,13 @@ class JsonRpcOdooClient(
             // Inclui os timeouts do Ktor (HttpRequestTimeoutException e afins).
             throw OdooException(Kind.NETWORK, "Sem resposta do Odoo (${e::class.simpleName})", e)
         } catch (e: UnresolvedAddressException) {
-            throw OdooException(Kind.NETWORK, "Endereco do Odoo nao encontrado (DNS)", e)
+            throw OdooException(Kind.NETWORK, "Endereço do Odoo não encontrado (DNS)", e)
         }
 
         val status = response.status.value
         when {
             status == 429 -> throw OdooException(Kind.RATE_LIMITED, "O Odoo pediu para esperar (HTTP 429)")
-            status >= 500 -> throw OdooException(Kind.SERVER, "Odoo indisponivel (HTTP $status)")
+            status >= 500 -> throw OdooException(Kind.SERVER, "Odoo indisponível (HTTP $status)")
             !response.status.isSuccess() ->
                 throw OdooException(Kind.DATA, "O Odoo respondeu HTTP $status. Confira ODOO_URL.")
         }
@@ -206,7 +206,7 @@ class JsonRpcOdooClient(
             Json.parseToJsonElement(text) as? JsonObject
         } catch (e: Exception) {
             null
-        } ?: throw OdooException(Kind.SERVER, "Resposta do Odoo nao e JSON (manutencao?)")
+        } ?: throw OdooException(Kind.SERVER, "Resposta do Odoo não é JSON (manutenção?)")
 
         json["error"]?.takeUnless { it is JsonNull }?.let { throw classify(it) }
         return json["result"] ?: JsonNull

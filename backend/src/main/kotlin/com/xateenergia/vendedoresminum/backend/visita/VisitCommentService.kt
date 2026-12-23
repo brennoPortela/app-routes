@@ -80,7 +80,7 @@ class VisitCommentService(
         }
 
         if (!stored.comment.sameVisitAs(comment)) {
-            log.warn("Visita {}: reenvio com conteudo diferente recusado", comment.visitId)
+            log.warn("Visita {}: reenvio com conteúdo diferente recusado", comment.visitId)
             return SubmitResult.Conflict(stored)
         }
 
@@ -161,7 +161,7 @@ class VisitCommentService(
                             updatedAt = now
                         )
                     }
-                    log.info("Visita {}: conferida no Odoo, nota nao postada (ODOO_POSTAR_NOTAS=false)", visitId)
+                    log.info("Visita {}: conferida no Odoo, nota não postada (ODOO_POSTAR_NOTAS=false)", visitId)
                     return
                 }
                 is Outcome.Failed -> {
@@ -190,7 +190,7 @@ class VisitCommentService(
             ?: return Outcome.Failed(retryable = false, message = "Cliente sem ID do Odoo")
         return try {
             odoo.findLead(leadId)
-                ?: return Outcome.Failed(retryable = false, message = "Lead $leadId nao encontrado no Odoo")
+                ?: return Outcome.Failed(retryable = false, message = "Lead $leadId não encontrado no Odoo")
             if (!postNotes) return Outcome.Simulated
             if (record.attempts > 0) {
                 odoo.findMessageContaining(LEAD_MODEL, leadId, record.visitId)

@@ -19,17 +19,17 @@ fun main() {
     val config = try {
         BackendConfig.load()
     } catch (e: ConfigException) {
-        log.error("Backend nao iniciado. Corrija as variaveis (ver backend/.env.example):")
+        log.error("Backend não iniciado. Corrija as variáveis (ver backend/.env.example):")
         e.problems.forEach { log.error(" - {}", it) }
         exitProcess(1)
     }
 
     log.info("Iniciando backend: {}", config)
     if (config.postNotes && config.odoo.isProduction) {
-        log.warn("ODOO_POSTAR_NOTAS=true na base de PRODUCAO: cada visita vira uma nota real no Odoo.")
+        log.warn("ODOO_POSTAR_NOTAS=true na base de PRODUÇÃO: cada visita vira uma nota real no Odoo.")
     }
     if (!config.postNotes) {
-        log.info("ODOO_POSTAR_NOTAS=false: confere login e cliente no Odoo, mas nao posta notas.")
+        log.info("ODOO_POSTAR_NOTAS=false: confere login e cliente no Odoo, mas não posta notas.")
     }
 
     val odoo = JsonRpcOdooClient(config.odoo, JsonRpcOdooClient.httpClient())
