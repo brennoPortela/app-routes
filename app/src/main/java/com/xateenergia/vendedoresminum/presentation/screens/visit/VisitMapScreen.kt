@@ -1248,7 +1248,7 @@ internal fun NavigationGuidanceOverlay(
                 .padding(horizontal = MinumSpacing.ScreenHorizontal, vertical = MinumSpacing.Sm)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(MinumRadii.Card),
-            color = MinumColors.Sidebar,
+            color = MinumColors.Dark,
             contentColor = MinumColors.OnPrimary,
             shadowElevation = MinumSizes.OverlayShadow
         ) {
@@ -1263,13 +1263,13 @@ internal fun NavigationGuidanceOverlay(
                     modifier = Modifier
                         .size(MinumSizes.LogoMedium)
                         .clip(RoundedCornerShape(MinumRadii.Control))
-                        .background(MinumColors.Dark),
+                        .background(MinumColors.Accent),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Navigation,
                         contentDescription = null,
-                        tint = MinumColors.Accent,
+                        tint = MinumColors.Dark,
                         modifier = Modifier.size(MinumSizes.IconNavigation)
                     )
                 }

@@ -12,7 +12,7 @@ import androidx.compose.runtime.Composable
  * tem somente tema claro, como os mockups.
  */
 internal val MinumColorScheme: ColorScheme = lightColorScheme(
-    primary = MinumColors.Primary,
+    primary = MinumColors.Action,
     onPrimary = MinumColors.OnPrimary,
     primaryContainer = MinumTone.Mint.colors.container,
     onPrimaryContainer = MinumTone.Mint.colors.content,
@@ -32,7 +32,7 @@ internal val MinumColorScheme: ColorScheme = lightColorScheme(
     surfaceVariant = MinumColors.Track,
     onSurfaceVariant = MinumColors.TextSecondary,
     surfaceTint = MinumColors.Surface,
-    inverseSurface = MinumColors.Sidebar,
+    inverseSurface = MinumColors.Dark,
     inverseOnSurface = MinumColors.OnPrimary,
     error = MinumColors.Danger,
     onError = MinumColors.OnPrimary,
@@ -40,7 +40,7 @@ internal val MinumColorScheme: ColorScheme = lightColorScheme(
     onErrorContainer = MinumTone.Bad.colors.content,
     outline = MinumColors.InputBorder,
     outlineVariant = MinumColors.CardBorder,
-    scrim = MinumColors.Sidebar,
+    scrim = MinumColors.Dark,
     surfaceBright = MinumColors.Surface,
     surfaceDim = MinumColors.Page,
     surfaceContainerLowest = MinumColors.Surface,

@@ -12,18 +12,17 @@ import androidx.compose.ui.unit.dp
  * [MinumTextStyles] ou do `MaterialTheme` configurado em [MinumTheme].
  */
 object MinumColors {
-    // --mn-primary, --mn-primary-hover, --mn-primary-active
+    // --mn-primary: icones, bordas, barras e mapa. Nao use sob nem como texto:
+    // com branco o contraste e 3,9:1, abaixo do minimo de 4,5:1.
     val Primary = Color(0xFF009279)
-    val PrimaryHover = Color(0xFF007D67)
-    val PrimaryPressed = Color(0xFF006553)
 
-    // --mn-dark: titulos e valores de destaque
+    // --mn-dark: titulos, valores de destaque, botoes e fundos escuros
     val Dark = Color(0xFF00463A)
 
-    // --mn-sidebar: fundo escuro (barra lateral no backoffice; splash e cartoes escuros no app)
-    val Sidebar = Color(0xFF083B31)
+    // Fundo dos botoes principais (texto branco, 10,8:1)
+    val Action = Dark
 
-    // --mn-accent: foco e indicadores
+    // --mn-accent: foco, indicadores e check-out liberado (texto em Dark, 5,6:1)
     val Accent = Color(0xFF00D2AE)
 
     // --mn-mint: selecao
@@ -56,27 +55,26 @@ object MinumColors {
 
     // Botao secundario, contorno e link-btn (.mn-btn--secondary / --outline / .mn-link-btn)
     val SecondaryContainer = Color(0xFFEAF2EF)
-    val SecondaryContent = Color(0xFF00694F)
+    val SecondaryContent = Dark
     val DisabledContainer = Color(0xFFB9D8CD)        // .mn-btn:disabled
     val DisabledOutlineContainer = Color(0xFFF4F6F5) // .mn-btn--outline:disabled
 
-    // Texto claro sobre fundo escuro (.mn-nav__item, .mn-nav__section)
+    // Texto claro sobre fundo escuro (.mn-nav__item)
     val OnDark = Color(0xFFC5DED6)
-    val OnDarkMuted = Color(0xFF6FA697)
 
-    // Veu de modais (.mn-scrim: rgba(8,59,49,.34))
-    val Scrim = Sidebar.copy(alpha = 0.34f)
+    // Veu de modais (.mn-scrim)
+    val Scrim = Dark.copy(alpha = 0.34f)
 
     // Sombra dos cards. O app usa sombra suave no lugar da borda do .mn-card
     // (ajuste proprio do celular; o CSS usa 0 1px 2px rgba(8,59,49,.04) + borda).
-    val CardShadow = Sidebar.copy(alpha = 0.14f)
+    val CardShadow = Dark.copy(alpha = 0.14f)
 
     // Fundo dos blocos internos de card (metricas, detalhe de parada, ordem)
     val TileBackground = Color(0xFFF3F7F5)
 
     // Marcadores de mapa (.mn-map__pin): inicio, demais paradas, destino
     val MapStart = Success
-    val MapStop = Primary
+    val MapStop = Dark
     val MapEnd = Danger
 
     // Marcadores proprios do app (sem equivalente no shared.css): posicao do
@@ -86,7 +84,7 @@ object MinumColors {
     val MapCustomerSelected = Link
     val MapRouteLine = Primary
     val MapPinStroke = Surface
-    val MapTarget = Color(0xFFFDF083)     // amarelo de destaque herdado do app
+    val MapTarget = Color(0xFFFDF083)     // amarelo de destaque do manual
     val MapTargetStroke = Dark
     val MapVisited = Success
     val MapNotVisited = Danger
@@ -125,7 +123,7 @@ enum class MinumCalloutTone(val container: Color, val border: Color, val content
 /** Cor do numero de um KPI (`.mn-kpi__value--*`). */
 enum class MinumValueTone(val color: Color) {
     Default(MinumColors.Dark),
-    Good(MinumColors.SecondaryContent),
+    Good(MinumTone.Good.colors.content),
     Bad(Color(0xFF8A1F1F)),
     Warn(Color(0xFF8A6D00))
 }

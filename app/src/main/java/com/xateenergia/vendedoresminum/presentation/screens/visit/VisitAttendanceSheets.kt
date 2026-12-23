@@ -493,7 +493,7 @@ private fun VisitSessionSheet(
                 state = returnDatePickerState,
                 colors = DatePickerDefaults.colors(
                     containerColor = MinumColors.Surface,
-                    selectedDayContainerColor = MinumColors.Primary,
+                    selectedDayContainerColor = MinumColors.Action,
                     selectedDayContentColor = MinumColors.OnPrimary,
                     todayDateBorderColor = MinumColors.Primary,
                     todayContentColor = MinumColors.SecondaryContent
@@ -543,9 +543,9 @@ private fun StayTimerPanel(checkInAt: Long) {
 }
 
 /**
- * Check-out: cinza e desligado ate o texto valer; entao acende no verde Minum.
- * Rotulo de 18 sp em negrito: branco sobre o verde tem contraste 3,9:1, que so
- * passa no AA para texto grande.
+ * Check-out: cinza e desligado ate o texto valer; entao acende no verde-agua do
+ * manual (#00D2AE), com texto verde escuro (5,6:1). E o unico botao nessa cor,
+ * para o vendedor notar que foi liberado.
  */
 @Composable
 internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> Unit) {
@@ -558,8 +558,8 @@ internal fun CheckOutButton(enabled: Boolean, loading: Boolean, onClick: () -> U
         // Pilula, como os outros botoes do app.
         shape = RoundedCornerShape(MinumRadii.Pill),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MinumColors.Primary,
-            contentColor = MinumColors.OnPrimary,
+            containerColor = MinumColors.Accent,
+            contentColor = MinumColors.Dark,
             disabledContainerColor = MinumColors.DisabledOutlineContainer,
             disabledContentColor = MinumColors.TextDisabled
         ),

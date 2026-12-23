@@ -15,15 +15,25 @@ com um ponto colorido. Ver "Ajustes próprios do app" abaixo.
 
 | Cor | Token | Papel no manual | Uso no app |
 | --- | --- | --- | --- |
-| `#00463A` | `MinumColors.Dark` | principal | títulos e valores de destaque |
-| `#009279` | `MinumColors.Primary` | principal | botões, ícones e marca |
-| `#00D2AE` | `MinumColors.Accent` | principal | logo, foco e indicadores |
+| `#00463A` | `MinumColors.Dark` | principal | botões, textos de ação, títulos e fundos escuros |
+| `#009279` | `MinumColors.Primary` | principal | ícones, bordas, barras, linha do mapa e marca; nunca com texto |
+| `#00D2AE` | `MinumColors.Accent` | principal | logo, foco, indicadores e check-out liberado |
 | `#A4E0CE` | `MinumColors.Mint` | principal | seleção |
 | `#F2F4FA` | `MinumColors.Page` | neutra | fundo das telas |
 | `#5889FB` | `MinumColors.Link` | secundária, uso pontual | links, posição do vendedor no mapa |
 | `#FDF083` | `MinumColors.MapTarget` | secundária, uso pontual | destino atual no mapa |
 
 As secundárias aparecem só em destaques pontuais, como pede o manual.
+
+**Texto e botões** (mínimo de 4,5:1, conferido em `MinumContrastTest`):
+
+| Uso | Texto | Fundo | Contraste |
+| --- | --- | --- | --- |
+| Botão principal (`MinumColors.Action`) | branco | `#00463A` | 10,8:1 |
+| Check-out liberado, só ele | `#00463A` | `#00D2AE` | 5,6:1 |
+| Evitar | branco | `#009279` | 3,9:1 |
+
+O manual não define cores de status. Vermelho, laranja e verde de status continuam os do backoffice.
 
 **Logo** (`res/drawable-nodpi/minum_logo.png`, componente `MinumLogo`): verde-água `#00D2AE`
 com a haste do "i" em `#009279`. A variante `Brand` (padrão) mantém essas cores e é usada sobre o
@@ -45,7 +55,7 @@ também o ícone da abertura do sistema no Android 12 ou mais novo.
 | `presentation/vocabulary/RouteVocabulary.kt` | rótulos e tons de status de rota, parada e proximidade; limite de 24 paradas; trava de auditoria |
 | `presentation/vocabulary/MinumFormat.kt` | datas DD/MM/AAAA e números no padrão brasileiro |
 
-- **Cores:** verde da marca `#009279`, verde escuro `#00463A` para títulos, fundo de página
+- **Cores:** verde da marca `#009279`, verde escuro `#00463A` para botões e títulos, fundo de página
   `#F2F4FA`, cards brancos com sombra suave (sem borda). Tons semânticos (`good`, `caution`, `bad`,
   `neutral`, `info`, `mint`) ficam em `MinumTone`. Só existe tema claro.
 - **Espaçamento:** 2, 4, 8, 12, 16, 24 e 32 dp (`MinumSpacing`). Margem lateral da tela: 16 dp.
@@ -60,7 +70,7 @@ também o ícone da abertura do sistema no Android 12 ou mais novo.
 | Ponto | Backoffice (`shared.css`) | App |
 | --- | --- | --- |
 | Raios | chip 5, botão e campo 9, métrica 10, card 12 px | chip 8, campo 14, métrica 14, card 20, folha 28 dp; botão em pílula (`MinumRadii.Pill`) |
-| Cards e KPIs | borda `#E6EEEB` e sombra mínima | sem borda, sombra de 4 dp em `#083B31` a 14% (`MinumSizes.CardElevation`, `MinumColors.CardShadow`); a borda verde só marca o card selecionado |
+| Cards e KPIs | borda `#E6EEEB` e sombra mínima | sem borda, sombra de 4 dp em `#00463A` a 14% (`MinumSizes.CardElevation`, `MinumColors.CardShadow`); a borda verde só marca o card selecionado |
 | Blocos internos (métrica, detalhe e ordem de parada) | fundo `#FBFDFC` com borda | fundo `#F3F7F5` sem borda (`MinumColors.TileBackground`) |
 | Pílulas de status | fundos claros (`#E6F6EC`, `#FDF3D7`, ...) | fundos mais saturados e ponto colorido antes do texto (`MinumTonePair.dot`); textos com contraste de 5,7:1 ou mais. Contadores e valores (X/24, distância, etapa) usam `dot = false` |
 | Logo sobre fundo escuro | — | cores do manual (`MinumLogoVariant.Brand`), não mais branca |
