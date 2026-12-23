@@ -42,17 +42,17 @@ private val VISIT_ID = Regex("^[A-Za-z0-9-]{8,64}$")
 const val MAX_VENDEDOR = 120
 
 fun VisitCommentRequest.validate(pathVisitId: String, now: Instant = Instant.now()): Validation {
-    if (!VISIT_ID.matches(pathVisitId)) return Validation.Invalid("visitId invalido")
-    if (visitId != pathVisitId) return Validation.Invalid("visitId do corpo diferente do endereco")
-    if (clienteId != null && clienteId <= 0) return Validation.Invalid("clienteId invalido")
+    if (!VISIT_ID.matches(pathVisitId)) return Validation.Invalid("visitId inválido")
+    if (visitId != pathVisitId) return Validation.Invalid("visitId do corpo diferente do endereço")
+    if (clienteId != null && clienteId <= 0) return Validation.Invalid("clienteId inválido")
     val seller = NoteFormatter.plain(vendedor, MAX_VENDEDOR)
     if (seller.isEmpty()) return Validation.Invalid("vendedor vazio")
     val comment = NoteFormatter.plain(comentario, NoteFormatter.MAX_COMMENT)
-    if (comment.isEmpty()) return Validation.Invalid("comentario vazio")
+    if (comment.isEmpty()) return Validation.Invalid("comentário vazio")
     val at = try {
         OffsetDateTime.parse(dataHora).toInstant()
     } catch (e: DateTimeParseException) {
-        return Validation.Invalid("dataHora invalida (use ISO-8601 com fuso)")
+        return Validation.Invalid("dataHora inválida (use ISO-8601 com fuso)")
     }
     if (at.isAfter(now.plusSeconds(MAX_CLOCK_SKEW_SECONDS))) {
         return Validation.Invalid("dataHora no futuro")

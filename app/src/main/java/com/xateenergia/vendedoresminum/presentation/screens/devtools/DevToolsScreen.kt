@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.MinumButton
@@ -68,6 +70,7 @@ fun DevToolsScreen(
         onLoadSampleRoute = viewModel::loadSampleRoute,
         onAddStopHere = viewModel::addStopAtCurrentLocation,
         onPastedCoordinateChange = viewModel::onPastedCoordinateChange,
+        onLeadIdChange = viewModel::onLeadIdChange,
         onAddStopFromPasted = viewModel::addStopFromPastedCoordinate,
         onSimulateFailureChange = viewModel::setSimulateFailure,
         onSendNow = viewModel::sendNow,
@@ -87,7 +90,8 @@ internal fun DevToolsContent(
     onAddStopFromPasted: () -> Unit,
     onSimulateFailureChange: (Boolean) -> Unit,
     onSendNow: () -> Unit,
-    onMarkAbsent: (String) -> Unit
+    onMarkAbsent: (String) -> Unit,
+    onLeadIdChange: (String) -> Unit = {}
 ) {
     AppScaffold(
         title = "Modo de teste",
@@ -105,7 +109,7 @@ internal fun DevToolsContent(
             MinumCallout(
                 tone = MinumCalloutTone.Warning,
                 title = "Só no APK de debug",
-                text = "Tudo aqui fica numa rota de teste separada. O envio é simulado: nada sai do aparelho."
+                text = "Tudo aqui fica numa rota de teste separada. Sem servidor em Configurações, o envio é simulado."
             )
 
             MinumCard(modifier = Modifier.fillMaxWidth()) {
@@ -118,6 +122,16 @@ internal fun DevToolsContent(
                     text = "Carregar rota de exemplo",
                     onClick = onLoadSampleRoute,
                     enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = state.leadId,
+                    onValueChange = onLeadIdChange,
+                    label = { Text("ID do lead no Odoo (opcional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(MinumRadii.Control),
+                    colors = MinumTextFieldDefaults.colors(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 MinumButton(
@@ -152,7 +166,7 @@ internal fun DevToolsContent(
                 val sent = state.stops.count { it.sync == StopSyncState.SENT }
                 MinumCardHeader(
                     title = "Fila de envio",
-                    help = "Pendentes: $pending · Com falha: $failed · Enviados: $sent. O envio simulado leva alguns segundos."
+                    help = "Pendentes: $pending · Com falha: $failed · Enviados: $sent."
                 )
                 Row(
                     modifier = Modifier
@@ -191,7 +205,7 @@ internal fun DevToolsContent(
                     text = "Enviar agora",
                     onClick = onSendNow,
                     variant = MinumButtonVariant.Secondary,
-                    enabled = !state.isBusy && pending > 0,
+                    enabled = !state.isBusy && pending + failed > 0,
                     loading = state.isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -218,6 +232,7 @@ internal fun TestStopCard(item: FieldStopState, enabled: Boolean, onMarkAbsent: 
         val details = buildList {
             item.stop.displayAddress?.let(::add)
             item.stop.displayConsumptionKwh?.let { add("${it.formatKwh()} kWh") }
+            item.stop.odooLeadId?.let { add("Lead $it") }
             addAll(item.stop.missingFields.map { it.label })
         }
         if (details.isNotEmpty()) {
@@ -257,4 +272,7 @@ private fun StopSyncState.tone(): MinumTone = when (this) {
     StopSyncState.PENDING -> MinumTone.Caution
     StopSyncState.FAILED -> MinumTone.Bad
     StopSyncState.SENT -> MinumTone.Good
+    StopSyncState.SIMULATED -> MinumTone.Neutral
+    StopSyncState.UNLINKED -> MinumTone.Caution
+    StopSyncState.REJECTED -> MinumTone.Bad
 }

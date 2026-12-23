@@ -56,7 +56,7 @@ fun Application.backendModule(
     install(StatusPages) {
         exception<Throwable> { call, cause ->
             if (cause is CancellationException) throw cause
-            log.error("Erro nao tratado em {}", call.request.local.uri, cause)
+            log.error("Erro não tratado em {}", call.request.local.uri, cause)
             call.respond(HttpStatusCode.InternalServerError, ErrorResponse("Erro interno"))
         }
     }
@@ -84,7 +84,7 @@ fun Application.backendModule(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Corpo invalido"))
+                    return@post call.respond(HttpStatusCode.BadRequest, ErrorResponse("Corpo inválido"))
                 }
                 when (val validation = request.validate(pathId)) {
                     is Validation.Invalid ->
@@ -93,7 +93,7 @@ fun Application.backendModule(
                         is SubmitResult.Conflict -> call.respond(
                             HttpStatusCode.Conflict,
                             VisitCommentResponse.from(result.record)
-                                .copy(erro = "Esta visita ja foi recebida com outro conteudo")
+                                .copy(erro = "Esta visita já foi recebida com outro conteúdo")
                         )
                         is SubmitResult.Accepted -> call.respondRecord(result.record)
                     }
@@ -103,7 +103,7 @@ fun Application.backendModule(
             get("/visitas/{visitId}/comentario") {
                 val record = service.get(call.parameters["visitId"].orEmpty())
                 if (record == null) {
-                    call.respond(HttpStatusCode.NotFound, ErrorResponse("Visita nao encontrada"))
+                    call.respond(HttpStatusCode.NotFound, ErrorResponse("Visita não encontrada"))
                 } else {
                     call.respondRecord(record)
                 }
@@ -112,7 +112,7 @@ fun Application.backendModule(
             post("/visitas/{visitId}/comentario/reprocessar") {
                 val record = service.reprocess(call.parameters["visitId"].orEmpty())
                 if (record == null) {
-                    call.respond(HttpStatusCode.NotFound, ErrorResponse("Visita nao encontrada"))
+                    call.respond(HttpStatusCode.NotFound, ErrorResponse("Visita não encontrada"))
                 } else {
                     call.respondRecord(record)
                 }
@@ -123,7 +123,7 @@ fun Application.backendModule(
                 val raw = call.request.queryParameters["status"]
                 val status = raw?.let { value -> SendStatus.entries.firstOrNull { it.name == value.uppercase() } }
                 if (raw != null && status == null) {
-                    return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("status invalido"))
+                    return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("status inválido"))
                 }
                 call.respond(service.list(status).map { VisitCommentResponse.from(it) })
             }
@@ -131,11 +131,11 @@ fun Application.backendModule(
             // Confere se o ID de cliente (ID do lead) que o app tem existe no Odoo.
             get("/odoo/clientes/{id}") {
                 val id = call.parameters["id"]?.toLongOrNull()
-                    ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("id invalido"))
+                    ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("id inválido"))
                 try {
                     val lead = odoo.findLead(id)
                     if (lead == null) {
-                        call.respond(HttpStatusCode.NotFound, ErrorResponse("Lead nao encontrado no Odoo"))
+                        call.respond(HttpStatusCode.NotFound, ErrorResponse("Lead não encontrado no Odoo"))
                     } else {
                         call.respond(ClienteOdoo(lead.id, lead.name, lead.partnerName))
                     }

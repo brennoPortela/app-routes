@@ -5,7 +5,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class OutboxRunResult(val delivered: Int, val failed: Int)
+/** [failed] conta so o que vale tentar de novo; [stopped], o que saiu da fila sem nota no Odoo. */
+data class OutboxRunResult(val delivered: Int, val failed: Int, val stopped: Int = 0)
 
 /**
  * Envia a fila, do item com menos tentativas ao com mais (e do mais antigo ao
@@ -32,9 +33,10 @@ class OutboxProcessor(
     suspend fun runOnce(): OutboxRunResult = running.withLock {
         var delivered = 0
         var failed = 0
+        var stopped = 0
         repeat(maxBatches) {
             val batch = outboxDao.getByStatus(OutboxStatus.PENDING.wireValue, batchSize)
-            if (batch.isEmpty()) return@withLock OutboxRunResult(delivered, failed)
+            if (batch.isEmpty()) return@withLock OutboxRunResult(delivered, failed, stopped)
             var batchFailed = 0
             batch.forEach { item ->
                 val result = try {
@@ -53,13 +55,25 @@ class OutboxProcessor(
                         outboxDao.markFailed(item.id, result.message, now())
                         batchFailed++
                     }
+                    SendResult.Simulated -> {
+                        outboxDao.markStopped(item.id, OutboxStatus.SIMULATED.wireValue, null, now())
+                        stopped++
+                    }
+                    SendResult.Unlinked -> {
+                        outboxDao.markStopped(item.id, OutboxStatus.UNLINKED.wireValue, null, now())
+                        stopped++
+                    }
+                    is SendResult.Rejected -> {
+                        outboxDao.markStopped(item.id, OutboxStatus.REJECTED.wireValue, result.message, now())
+                        stopped++
+                    }
                 }
             }
             failed += batchFailed
             if (batchFailed > 0 || batch.size < batchSize) {
-                return@withLock OutboxRunResult(delivered, failed)
+                return@withLock OutboxRunResult(delivered, failed, stopped)
             }
         }
-        OutboxRunResult(delivered, failed)
+        OutboxRunResult(delivered, failed, stopped)
     }
 }

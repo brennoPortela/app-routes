@@ -66,7 +66,36 @@ class FieldVisitRepository(
 
     suspend fun importRoute(routeId: String, stops: List<RouteStop>) {
         stopDao.upsertAll(stops.map { it.toEntity(routeId) })
+        // Visita que esperava o vinculo com o Odoo: com o ID do lead, volta para a fila.
+        val requeued = stops.filter { it.odooLeadId != null }.sumOf { stop ->
+            outboxDao.requeueStop(
+                routeId = routeId,
+                stopId = stop.id,
+                from = OutboxStatus.UNLINKED.wireValue,
+                to = OutboxStatus.PENDING.wireValue,
+                atMillis = now()
+            )
+        }
+        if (requeued > 0) onOutboxChanged()
     }
+
+    /** ID do lead no Odoo guardado na parada. */
+    suspend fun leadIdOf(routeId: String, stopId: String): Long? =
+        stopDao.getRoute(routeId).firstOrNull { it.stopId == stopId }?.odooLeadId
+
+    fun observeOutboxSummary(): Flow<OutboxSummary> = combine(
+        outboxDao.observeCount(OutboxStatus.PENDING.wireValue),
+        outboxDao.observeCount(OutboxStatus.REJECTED.wireValue),
+        outboxDao.observeCount(OutboxStatus.UNLINKED.wireValue),
+        outboxDao.observeLastError(listOf(OutboxStatus.PENDING.wireValue, OutboxStatus.REJECTED.wireValue))
+    ) { pending, rejected, unlinked, lastError -> OutboxSummary(pending, rejected, unlinked, lastError) }
+
+    /** Devolve as visitas recusadas para a fila, depois de corrigida a causa. */
+    suspend fun retryRejected(): Int = outboxDao.requeueAll(
+        from = OutboxStatus.REJECTED.wireValue,
+        to = OutboxStatus.PENDING.wireValue,
+        atMillis = now()
+    )
 
     /** A parada ja esta guardada? Quem so precisa garantir a parada nao apaga os dados dela. */
     suspend fun hasStop(routeId: String, stopId: String): Boolean =
@@ -88,7 +117,7 @@ class FieldVisitRepository(
             // aberta, mostra o que sobrou de tentativas anteriores sem enviar.
             val queued = outboxById[VisitRecord.keyFor(routeId, entity.stopId, stopProgress.attempt)]
                 ?: outboxByStop[entity.stopId].orEmpty()
-                    .filter { it.status != OutboxStatus.SENT.wireValue }
+                    .filter { OutboxStatus.fromWire(it.status)?.isDone != true }
                     .maxByOrNull { it.createdAtMillis }
             FieldStopState(
                 stop = entity.toRouteStop(),
@@ -190,7 +219,7 @@ class FieldVisitRepository(
 
     private suspend fun enqueueClosedVisit(routeId: String, stopId: String, progress: StopProgress) {
         val photoIds = photoDao.getForAttempt(routeId, stopId, progress.attempt).map { it.id }
-        val record = VisitRecord.from(routeId, stopId, progress, photoIds) ?: return
+        val record = VisitRecord.from(routeId, stopId, progress, photoIds, leadIdOf(routeId, stopId)) ?: return
         val at = now()
         outboxDao.enqueue(
             OutboxEntity(
@@ -227,7 +256,8 @@ internal fun RouteStop.toEntity(routeId: String) = FieldStopEntity(
     phone = phone,
     reference = reference,
     meterCode = meterCode,
-    consumptionKwh = consumptionKwh
+    consumptionKwh = consumptionKwh,
+    odooLeadId = odooLeadId
 )
 
 internal fun FieldStopEntity.toRouteStop() = RouteStop(
@@ -239,7 +269,8 @@ internal fun FieldStopEntity.toRouteStop() = RouteStop(
     phone = phone,
     reference = reference,
     meterCode = meterCode,
-    consumptionKwh = consumptionKwh
+    consumptionKwh = consumptionKwh,
+    odooLeadId = odooLeadId
 )
 
 internal fun StopProgress.toEntity(routeId: String, stopId: String, updatedAt: Long) = StopProgressEntity(

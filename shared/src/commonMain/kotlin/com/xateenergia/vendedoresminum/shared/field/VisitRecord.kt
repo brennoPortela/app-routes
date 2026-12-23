@@ -9,8 +9,7 @@ import kotlinx.serialization.json.Json
 /**
  * Resultado de uma parada encerrada, como fica guardado na fila de envio.
  *
- * E o registro interno do app. O formato que o backend vai receber ainda nao
- * foi definido: o adaptador de envio converte este registro quando existir.
+ * E o registro interno do app; [HttpSyncGateway] converte para o formato do backend.
  */
 @Serializable
 data class VisitRecord(
@@ -28,7 +27,9 @@ data class VisitRecord(
     @SerialName("photo_ids") val photoIds: List<String> = emptyList(),
     @SerialName("closed_at") val closedAtMillis: Long,
     /** 1 na primeira ida; 2, 3... quando o vendedor volta a um cliente ausente. */
-    val attempt: Int = 1
+    val attempt: Int = 1,
+    /** ID do lead no Odoo quando a visita foi encerrada; null se a parada nao tinha. */
+    @SerialName("odoo_lead_id") val odooLeadId: Long? = null
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 
@@ -52,7 +53,8 @@ data class VisitRecord(
             routeId: String,
             stopId: String,
             progress: StopProgress,
-            photoIds: List<String>
+            photoIds: List<String>,
+            odooLeadId: Long? = null
         ): VisitRecord? {
             val closedAt = progress.closedAtMillis ?: return null
             val outcome = when (progress.phase) {
@@ -73,7 +75,8 @@ data class VisitRecord(
                 reasonNote = progress.reasonNote,
                 photoIds = photoIds,
                 closedAtMillis = closedAt,
-                attempt = progress.attempt
+                attempt = progress.attempt,
+                odooLeadId = odooLeadId
             )
         }
     }

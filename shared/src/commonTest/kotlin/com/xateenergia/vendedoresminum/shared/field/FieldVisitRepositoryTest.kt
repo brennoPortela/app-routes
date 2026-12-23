@@ -282,4 +282,50 @@ class FieldVisitRepositoryTest {
         repository.apply(route, stop, StopEvent.CheckOut(feedback, atMillis = 3))
         assertEquals("visited", VisitRecord.fromJson(outbox.rows.value.values.single().payloadJson).outcome)
     }
+
+    private suspend fun closeAsAbsent() =
+        repository.apply(route, stop, StopEvent.MarkAbsent(StopReason.CLIENT_ABSENT, note = null, atMillis = 9_000))
+
+    @Test
+    fun visita_encerrada_leva_o_id_do_lead_da_parada() = runTest {
+        repository.importRoute(
+            route,
+            listOf(RouteStop(id = stop, order = 1, coordinate = Coordinate(-3.73, -38.52), odooLeadId = 58_680))
+        )
+
+        closeAsAbsent()
+
+        val record = VisitRecord.fromJson(outbox.rows.value.values.single().payloadJson)
+        assertEquals(58_680L, record.odooLeadId)
+        assertEquals(58_680L, repository.leadIdOf(route, stop))
+    }
+
+    @Test
+    fun visita_sem_vinculo_volta_para_a_fila_quando_o_lead_chega() = runTest {
+        importOneStop()
+        closeAsAbsent()
+        val id = outbox.rows.value.keys.single()
+        outbox.markStopped(id, OutboxStatus.UNLINKED.wireValue, null, clock)
+        assertEquals(StopSyncState.UNLINKED, repository.observeRoute(route).first().single().sync)
+
+        repository.importRoute(
+            route,
+            listOf(RouteStop(id = stop, order = 1, coordinate = Coordinate(-3.73, -38.52), odooLeadId = 7))
+        )
+
+        assertEquals(StopSyncState.PENDING, repository.observeRoute(route).first().single().sync)
+    }
+
+    @Test
+    fun visita_recusada_aparece_no_resumo_e_volta_quando_pedem_reenvio() = runTest {
+        importOneStop()
+        closeAsAbsent()
+        outbox.markStopped(outbox.rows.value.keys.single(), OutboxStatus.REJECTED.wireValue, "Lead inexistente", clock)
+
+        val summary = repository.observeOutboxSummary().first()
+        assertEquals(OutboxSummary(pending = 0, rejected = 1, unlinked = 0, lastError = "Lead inexistente"), summary)
+
+        assertEquals(1, repository.retryRejected())
+        assertEquals(1, repository.observeOutboxSummary().first().pending)
+    }
 }

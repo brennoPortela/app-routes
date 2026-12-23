@@ -46,7 +46,7 @@ data class BackendConfig(
                 else -> { problems += "ODOO_POSTAR_NOTAS deve ser true ou false (veio '$raw')"; false }
             }
             val port = env["PORT"]?.takeIf { it.isNotBlank() }?.let {
-                it.toIntOrNull() ?: run { problems += "PORT invalida"; 8080 }
+                it.toIntOrNull() ?: run { problems += "PORT inválida"; 8080 }
             } ?: 8080
             if (problems.isNotEmpty()) throw ConfigException(problems)
             return BackendConfig(odoo!!, token, post, port)
@@ -54,14 +54,14 @@ data class BackendConfig(
 
         fun loadOdoo(env: Env, problems: MutableList<String>): OdooConfig? {
             fun required(name: String): String =
-                env[name]?.trim().orEmpty().also { if (it.isEmpty()) problems += "$name nao definida" }
+                env[name]?.trim().orEmpty().also { if (it.isEmpty()) problems += "$name não definida" }
 
             val url = required("ODOO_URL")
             val db = required("ODOO_DB")
             val user = required("ODOO_USER")
             val key = required("ODOO_API_KEY")
             if (url.isNotEmpty() && !url.startsWith("https://")) {
-                problems += "ODOO_URL precisa comecar com https://"
+                problems += "ODOO_URL precisa começar com https://"
             }
             return if (problems.isEmpty()) OdooConfig(url, db, user, key) else null
         }
@@ -70,7 +70,7 @@ data class BackendConfig(
 
 /** Configuracao ausente ou invalida. Lista so os nomes das variaveis, nunca os valores. */
 class ConfigException(val problems: List<String>) :
-    IllegalStateException("Configuracao invalida: " + problems.joinToString("; "))
+    IllegalStateException("Configuração inválida: " + problems.joinToString("; "))
 
 /**
  * Variaveis de ambiente, com o arquivo `.env` da pasta atual como reserva

@@ -74,4 +74,17 @@ class RouteImportTest {
         assertIs<RouteImportResult.Invalid>(RouteImport.parse("""{ "route_id": "x" }"""))
         assertIs<RouteImportResult.Invalid>(RouteImport.parse("[]"))
     }
+
+    @Test
+    fun le_o_id_do_lead_do_odoo_e_ignora_valor_invalido() {
+        val text = """{"stops":[
+            {"id":"a","latitude":-3.7,"longitude":-38.5,"odoo_lead_id":58680},
+            {"id":"b","latitude":-3.7,"longitude":-38.5,"odoo_lead_id":"58681"},
+            {"id":"c","latitude":-3.7,"longitude":-38.5,"odoo_lead_id":0}
+        ]}"""
+
+        val route = (RouteImport.parse(text) as RouteImportResult.Success).route
+
+        assertEquals(listOf(58_680L, 58_681L, null), route.stops.map { it.odooLeadId })
+    }
 }

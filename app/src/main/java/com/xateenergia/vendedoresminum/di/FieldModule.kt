@@ -18,7 +18,7 @@ import javax.inject.Singleton
 /**
  * Banco do campo (modulo comum), o repositorio que aplica as regras da visita
  * e a fila de envio. O [SyncGateway] vem de SyncGatewayModule, um por tipo de
- * build: o debug simula o envio; o release ainda nao envia nada.
+ * build: os dois enviam pelo backend configurado; sem ele, o debug simula.
  */
 @Module
 @InstallIn(SingletonComponent::class)

@@ -18,7 +18,9 @@ data class FieldStopEntity(
     val phone: String? = null,
     val reference: String? = null,
     val meterCode: String? = null,
-    val consumptionKwh: Double? = null
+    val consumptionKwh: Double? = null,
+    /** ID do lead (crm.lead) no Odoo. Coluna nova na versao 3 do banco. */
+    val odooLeadId: Long? = null
 )
 
 /** Etapa de cada parada (ver StopProgress). Sobrevive a fechar o app e a reiniciar o aparelho. */

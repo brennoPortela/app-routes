@@ -46,7 +46,7 @@ internal fun List<FieldStopState>.toAssignment(): SharedRouteAssignment? {
         id = DevToolsViewModel.TEST_ROUTE_ID,
         name = "Rota de teste",
         sellerUid = "teste",
-        notes = "Só no APK de debug. O envio é simulado: nada sai do aparelho.",
+        notes = "Só no APK de debug. Sem servidor em Configurações, o envio é simulado.",
         status = when {
             closed == ordered.size -> "completed"
             started -> "in_progress"
@@ -67,7 +67,8 @@ internal fun List<FieldStopState>.toAssignment(): SharedRouteAssignment? {
                         state.stop.meterCode?.let { "Medidor: $it" },
                         state.stop.consumptionKwh?.let { "Consumo: $it kWh" }
                     ).joinToString(" · ").ifBlank { null },
-                    importedAt = 0L
+                    importedAt = 0L,
+                    odooLeadId = state.stop.odooLeadId
                 ),
                 order = index + 1,
                 status = when (state.progress.phase) {
