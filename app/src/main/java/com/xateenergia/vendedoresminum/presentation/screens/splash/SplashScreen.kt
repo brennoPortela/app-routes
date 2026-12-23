@@ -22,11 +22,11 @@ fun SplashScreen(onFinished: () -> Unit) {
         onFinished()
     }
 
-    // Fundo escuro da barra lateral do backoffice (--mn-sidebar) com o logo nas cores do manual.
+    // Fundo verde escuro do manual (#00463A) com o logo nas cores do manual.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MinumColors.Sidebar),
+            .background(MinumColors.Dark),
         contentAlignment = Alignment.Center
     ) {
         MinumLogo(

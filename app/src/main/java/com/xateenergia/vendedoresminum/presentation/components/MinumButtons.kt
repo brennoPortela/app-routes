@@ -37,7 +37,7 @@ enum class MinumButtonVariant { Primary, Secondary, Outline, Danger, SoftDanger 
 /** `.mn-btn` (regular, 48 dp) e `.mn-btn--sm` (40 dp visiveis, 48 dp de toque). */
 enum class MinumButtonSize { Regular, Small }
 
-private data class MinumButtonColors(
+internal data class MinumButtonColors(
     val container: Color,
     val content: Color,
     val disabledContainer: Color,
@@ -46,12 +46,12 @@ private data class MinumButtonColors(
     val disabledBorder: Color? = null
 )
 
-private fun MinumButtonVariant.colors(): MinumButtonColors = when (this) {
+internal fun MinumButtonVariant.colors(): MinumButtonColors = when (this) {
     MinumButtonVariant.Primary -> MinumButtonColors(
-        container = MinumColors.Primary,
+        container = MinumColors.Action,
         content = MinumColors.OnPrimary,
         disabledContainer = MinumColors.DisabledContainer,
-        disabledContent = MinumColors.OnPrimary
+        disabledContent = MinumColors.TextSecondary
     )
     MinumButtonVariant.Secondary -> MinumButtonColors(
         container = MinumColors.SecondaryContainer,

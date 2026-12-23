@@ -55,7 +55,7 @@ fun MinumFilterChip(
         modifier = modifier.minimumInteractiveComponentSize(),
         shape = RoundedCornerShape(MinumRadii.Control),
         color = if (selected) MinumColors.HoverTint else MinumColors.Surface,
-        contentColor = if (selected) MinumColors.Dark else MinumColors.SecondaryContent,
+        contentColor = if (selected) MinumColors.Dark else MinumColors.TextSecondary,
         border = BorderStroke(MinumSizes.Border, if (selected) MinumColors.Primary else MinumColors.InputBorder)
     ) {
         Row(

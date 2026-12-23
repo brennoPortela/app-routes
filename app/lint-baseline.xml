@@ -648,17 +648,6 @@
 
     <issue
         id="UnusedResources"
-        message="The resource `R.color.minum_sidebar` appears to be unused"
-        errorLine1="    &lt;color name=&quot;minum_sidebar&quot;>#083B31&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/colors.xml"
-            line="7"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
         message="The resource `R.drawable.minum_splash_logo` appears to be unused">
         <location
             file="src/main/res/drawable-nodpi/minum_splash_logo.png"/>
