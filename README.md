@@ -49,6 +49,10 @@ Arquivos gerados que ficam no Git são regravados pelo workflow `Gravar capturas
 
 **Travamentos no teste em campo** (não há Crashlytics): com o celular no cabo, `adb logcat -b crash`. No build de debug o último travamento também fica salvo no aparelho (`CrashLog`).
 
+## Backend (envio ao Odoo)
+
+O módulo [`backend/`](backend/README.md) é o servidor próprio do app (Kotlin/Ktor): **app → backend → Odoo**. Ele recebe o comentário da visita e o posta como nota no histórico do cliente no Odoo. A chave de API do Odoo fica só nele, por variável de ambiente, nunca no app nem no Git. Configuração, teste manual e API estão no [README do backend](backend/README.md).
+
 ## Modo de teste (só no APK de debug)
 
 Em **Configurações → Modo de teste (só no debug)**:

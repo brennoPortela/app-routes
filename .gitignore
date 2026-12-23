@@ -22,6 +22,8 @@ app/google-services.json
 *.mobileprovision
 .env
 .env.*
+# Modelos sem valores reais podem ir para o Git
+!.env.example
 iosApp/.xcode.env.local
 
 # Saidas de build e lixo de sistema

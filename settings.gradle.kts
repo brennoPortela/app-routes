@@ -17,3 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "VendedoresMinum"
 include(":app")
 include(":shared")
+// Backend proprio (Kotlin/Ktor): o app fala com ele, ele fala com o Odoo.
+include(":backend")
