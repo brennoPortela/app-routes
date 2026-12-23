@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.xateenergia.vendedoresminum.shared.field.FieldVisitRepository
 import com.xateenergia.vendedoresminum.shared.field.OutboxProcessor
+import com.xateenergia.vendedoresminum.shared.field.OutboxRunResult
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -25,9 +26,11 @@ import kotlinx.coroutines.CancellationException
  * Envia a fila do campo. Roda so com internet; se algum item falhar, o
  * WorkManager tenta de novo com espera crescente (30 s, 1 min, 2 min...).
  */
-class OutboxWorker(
+class OutboxWorker @JvmOverloads constructor(
     context: Context,
-    params: WorkerParameters
+    params: WorkerParameters,
+    /** So os testes informam; no app a fila vem do Hilt. */
+    private val runQueue: (suspend () -> OutboxRunResult)? = null
 ) : CoroutineWorker(context, params) {
 
     @EntryPoint
@@ -38,9 +41,7 @@ class OutboxWorker(
     }
 
     override suspend fun doWork(): Result = try {
-        val dependencies = EntryPointAccessors.fromApplication(applicationContext, Dependencies::class.java)
-        dependencies.fieldVisitRepository().repairOutbox()
-        val result = dependencies.outboxProcessor().runOnce()
+        val result = runQueue?.invoke() ?: runInjectedQueue()
         if (result.failed > 0) Result.retry() else Result.success()
     } catch (e: CancellationException) {
         throw e
@@ -49,10 +50,16 @@ class OutboxWorker(
         Log.w("OutboxWorker", "Falha ao processar a fila", e)
         Result.retry()
     }
+
+    private suspend fun runInjectedQueue(): OutboxRunResult {
+        val dependencies = EntryPointAccessors.fromApplication(applicationContext, Dependencies::class.java)
+        dependencies.fieldVisitRepository().repairOutbox()
+        return dependencies.outboxProcessor().runOnce()
+    }
 }
 
 object OutboxScheduler {
-    private const val UNIQUE_WORK = "fila-de-envio"
+    internal const val UNIQUE_WORK = "fila-de-envio"
     private const val PERIODIC_WORK = "fila-de-envio-periodica"
 
     private val onlyWithInternet = Constraints.Builder()
@@ -67,13 +74,21 @@ object OutboxScheduler {
      * sucesso. Com o envio falhando (servidor fora), os pedidos se acumulavam
      * sem fim e um item novo esperava horas atras da espera crescente.
      */
-    fun schedule(context: Context) {
+    fun schedule(context: Context) = enqueue(context, ExistingWorkPolicy.KEEP)
+
+    /**
+     * Pedido da pessoa (salvou o servidor, tocou em reenviar): nao espera a
+     * proxima tentativa automatica. Interromper um envio e seguro: a chave e a mesma.
+     */
+    fun scheduleNow(context: Context) = enqueue(context, ExistingWorkPolicy.REPLACE)
+
+    private fun enqueue(context: Context, policy: ExistingWorkPolicy) {
         val request = OneTimeWorkRequestBuilder<OutboxWorker>()
             .setConstraints(onlyWithInternet)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         val workManager = WorkManager.getInstance(context.applicationContext)
-        workManager.enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+        workManager.enqueueUniqueWork(UNIQUE_WORK, policy, request)
         // Rede de seguranca: a cada hora, com internet, confere a fila.
         workManager.enqueueUniquePeriodicWork(
             PERIODIC_WORK,

@@ -32,14 +32,15 @@ data class DevToolsUiState(
     val stops: List<FieldStopState> = emptyList(),
     val simulateFailure: Boolean = false,
     val pastedCoordinate: String = "",
+    val leadId: String = "",
     val isBusy: Boolean = false,
     val message: String? = null
 )
 
 /**
  * Modo de teste (so no APK de debug): monta uma rota de teste separada, cria
- * paradas onde o testador esta ou por coordenadas coladas, e exercita a fila
- * de envio simulada, inclusive com falha.
+ * paradas onde o testador esta ou por coordenadas coladas (com o ID do lead do
+ * Odoo, se houver), e exercita a fila de envio, inclusive com falha simulada.
  */
 @HiltViewModel
 class DevToolsViewModel @Inject constructor(
@@ -97,6 +98,10 @@ class DevToolsViewModel @Inject constructor(
         local.value = local.value.copy(pastedCoordinate = value)
     }
 
+    fun onLeadIdChange(value: String) {
+        local.value = local.value.copy(leadId = value.filter(Char::isDigit).take(MAX_LEAD_DIGITS))
+    }
+
     fun addStopFromPastedCoordinate() = runBusy {
         val coordinate = CoordinateParser.parse(local.value.pastedCoordinate)
         if (coordinate == null) {
@@ -111,7 +116,10 @@ class DevToolsViewModel @Inject constructor(
 
     fun sendNow() = runBusy {
         val result = processor.runOnce()
-        "Enviados: ${result.delivered}. Com falha: ${result.failed}."
+        buildString {
+            append("Enviados: ${result.delivered}. Com falha: ${result.failed}.")
+            if (result.stopped > 0) append(" Fora da fila: ${result.stopped} (veja cada parada).")
+        }
     }
 
     fun markAbsent(stopId: String) = runBusy {
@@ -128,11 +136,24 @@ class DevToolsViewModel @Inject constructor(
 
     private suspend fun addStop(coordinate: Coordinate): String {
         val nextOrder = (state.value.stops.maxOfOrNull { it.stop.order } ?: 0) + 1
+        val leadId = local.value.leadId.toLongOrNull()?.takeIf { it > 0 }
         repository.importRoute(
             TEST_ROUTE_ID,
-            listOf(RouteStop(id = "local-${System.currentTimeMillis()}", order = nextOrder, coordinate = coordinate))
+            listOf(
+                RouteStop(
+                    id = "local-${System.currentTimeMillis()}",
+                    order = nextOrder,
+                    coordinate = coordinate,
+                    odooLeadId = leadId
+                )
+            )
         )
-        return "Parada $nextOrder criada (sem nome, endereço e telefone)"
+        local.value = local.value.copy(leadId = "")
+        return if (leadId == null) {
+            "Parada $nextOrder criada (sem nome, endereço e telefone)"
+        } else {
+            "Parada $nextOrder criada para o lead $leadId"
+        }
     }
 
     private fun runBusy(block: suspend () -> String) {
@@ -152,6 +173,7 @@ class DevToolsViewModel @Inject constructor(
 
     companion object {
         const val TEST_ROUTE_ID = "rota-teste"
+        private const val MAX_LEAD_DIGITS = 18
         private const val SAMPLE_ASSET = "rota_exemplo.json"
     }
 }

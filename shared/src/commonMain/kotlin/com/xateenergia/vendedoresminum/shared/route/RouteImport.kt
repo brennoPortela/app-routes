@@ -29,7 +29,8 @@ sealed interface RouteImportResult {
  * backend ainda nao existe; este e o formato do proprio app:
  *
  * { "route_id": "...", "name": "...", "stops": [ { "id", "latitude", "longitude",
- *   "customer_name", "address", "phone", "reference", "meter_code", "consumption_kwh" } ] }
+ *   "customer_name", "address", "phone", "reference", "meter_code", "consumption_kwh",
+ *   "odoo_lead_id" } ] }
  *
  * So a coordenada e obrigatoria. Numeros podem vir como texto, com ponto ou
  * virgula. Parada sem coordenada valida e recusada com o motivo.
@@ -82,7 +83,8 @@ object RouteImport {
                 phone = item.text("phone"),
                 reference = item.text("reference"),
                 meterCode = item.text("meter_code"),
-                consumptionKwh = item.number("consumption_kwh")
+                consumptionKwh = item.number("consumption_kwh"),
+                odooLeadId = item.text("odoo_lead_id")?.toLongOrNull()?.takeIf { it > 0 }
             )
         }
 

@@ -87,4 +87,24 @@ class FakeOutboxDao : OutboxDao {
         val item = rows.value[id] ?: return
         rows.value = rows.value + (id to item.copy(attempts = item.attempts + 1, lastError = error, updatedAtMillis = atMillis))
     }
+    override suspend fun markStopped(id: String, status: String, error: String?, atMillis: Long) {
+        val item = rows.value[id] ?: return
+        rows.value = rows.value + (
+            id to item.copy(status = status, attempts = item.attempts + 1, lastError = error, updatedAtMillis = atMillis)
+        )
+    }
+    override suspend fun requeueAll(from: String, to: String, atMillis: Long) = requeue(to, atMillis) { it.status == from }
+    override suspend fun requeueStop(routeId: String, stopId: String, from: String, to: String, atMillis: Long) =
+        requeue(to, atMillis) { it.status == from && it.routeId == routeId && it.stopId == stopId }
+    override fun observeLastError(statuses: List<String>) = rows.map { all ->
+        all.values.filter { it.status in statuses && it.lastError != null }.maxByOrNull { it.updatedAtMillis }?.lastError
+    }
+
+    private fun requeue(to: String, atMillis: Long, matches: (OutboxEntity) -> Boolean): Int {
+        val found = rows.value.values.filter(matches)
+        rows.value = rows.value + found.associate {
+            it.id to it.copy(status = to, attempts = 0, updatedAtMillis = atMillis)
+        }
+        return found.size
+    }
 }

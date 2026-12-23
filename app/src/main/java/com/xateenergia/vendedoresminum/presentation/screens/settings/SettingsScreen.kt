@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -30,6 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.xateenergia.vendedoresminum.presentation.components.AppScaffold
 import com.xateenergia.vendedoresminum.presentation.components.MinumButton
@@ -41,11 +48,15 @@ import com.xateenergia.vendedoresminum.presentation.components.MinumPageHeader
 import com.xateenergia.vendedoresminum.presentation.components.MinumRowDivider
 import com.xateenergia.vendedoresminum.presentation.components.MinumSegmented
 import com.xateenergia.vendedoresminum.presentation.components.MinumTextButton
+import com.xateenergia.vendedoresminum.presentation.components.MinumTextFieldDefaults
 import com.xateenergia.vendedoresminum.presentation.theme.MinumCalloutTone
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
+import com.xateenergia.vendedoresminum.presentation.theme.MinumRadii
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSizes
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
+import com.xateenergia.vendedoresminum.shared.field.OutboxSummary
+import com.xateenergia.vendedoresminum.shared.field.ServerConfig
 
 private val RadiusOptionsKm = listOf(1.0, 2.0, 5.0, 10.0, 20.0)
 private const val MAP_MODE_NORMAL = "NORMAL"
@@ -67,7 +78,9 @@ fun SettingsScreen(
         onMapModeChange = viewModel::setMapMode,
         onOnlyActiveByDefaultChange = viewModel::setOnlyActiveByDefault,
         onClearAllData = viewModel::clearAllData,
-        onOpenDevTools = onOpenDevTools
+        onOpenDevTools = onOpenDevTools,
+        onSaveServer = viewModel::saveServer,
+        onResendQueue = viewModel::resendQueue
     )
 }
 
@@ -82,7 +95,9 @@ internal fun SettingsContent(
     onOnlyActiveByDefaultChange: (Boolean) -> Unit,
     onClearAllData: () -> Unit,
     /** So no APK de debug; null esconde a entrada. */
-    onOpenDevTools: (() -> Unit)? = null
+    onOpenDevTools: (() -> Unit)? = null,
+    onSaveServer: (sellerName: String, address: String, accessToken: String) -> Unit = { _, _, _ -> },
+    onResendQueue: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showConfirmClear by rememberSaveable { mutableStateOf(false) }
@@ -154,17 +169,12 @@ internal fun SettingsContent(
                 )
             }
 
-            SettingsCard(
-                title = "Sincronização",
-                help = "Onde ficam os dados desta versão do app."
-            ) {
-                MinumCallout(
-                    tone = MinumCalloutTone.Info,
-                    title = "Dados guardados no aparelho",
-                    text = "Rotas, clientes e atendimentos ficam salvos neste celular e funcionam sem internet. " +
-                        "O envio ao backoffice será ligado quando o servidor estiver pronto."
-                )
-            }
+            SendingCard(
+                server = state.server,
+                outbox = state.outbox,
+                onSaveServer = onSaveServer,
+                onResendQueue = onResendQueue
+            )
 
             SettingsCard(
                 title = "Armazenamento local",
@@ -231,6 +241,114 @@ private fun SettingsCard(
     MinumCard(modifier = Modifier.fillMaxWidth()) {
         MinumCardHeader(title = title, help = help)
         content()
+    }
+}
+
+@Composable
+internal fun SendingCard(
+    server: ServerConfig,
+    outbox: OutboxSummary,
+    onSaveServer: (sellerName: String, address: String, accessToken: String) -> Unit,
+    onResendQueue: () -> Unit
+) {
+    SettingsCard(
+        title = "Envio das visitas",
+        help = "O comentário de cada visita vira uma nota no cliente, no Odoo. " +
+            "Sem internet, fica guardado e sai quando houver conexão."
+    ) {
+        ServerForm(server = server, onSave = onSaveServer)
+        OutboxStatusSummary(outbox = outbox, isConfigured = server.isConfigured, onResend = onResendQueue)
+    }
+}
+
+/** Quem envia e para onde. So grava ao tocar em Salvar; um erro nao apaga o que foi digitado. */
+@Composable
+private fun ServerForm(
+    server: ServerConfig,
+    onSave: (sellerName: String, address: String, accessToken: String) -> Unit
+) {
+    var sellerName by remember(server) { mutableStateOf(server.sellerName) }
+    var address by remember(server) { mutableStateOf(server.baseUrl) }
+    var accessToken by remember(server) { mutableStateOf(server.accessToken) }
+
+    ServerField(
+        value = sellerName,
+        onValueChange = { sellerName = it },
+        label = "Seu nome",
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+    )
+    ServerField(
+        value = address,
+        onValueChange = { address = it },
+        label = "Endereço do servidor",
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+    )
+    ServerField(
+        value = accessToken,
+        onValueChange = { accessToken = it },
+        label = "Código de acesso",
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        visualTransformation = PasswordVisualTransformation()
+    )
+    MinumButton(
+        text = "Salvar",
+        onClick = { onSave(sellerName, address, accessToken) },
+        enabled = sellerName != server.sellerName || address != server.baseUrl || accessToken != server.accessToken,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun ServerField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardOptions: KeyboardOptions,
+    visualTransformation: VisualTransformation = VisualTransformation.None
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = keyboardOptions,
+        visualTransformation = visualTransformation,
+        shape = RoundedCornerShape(MinumRadii.Control),
+        colors = MinumTextFieldDefaults.colors(),
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+/** O que ainda nao chegou ao Odoo, por que, e como tentar de novo. */
+@Composable
+private fun OutboxStatusSummary(outbox: OutboxSummary, isConfigured: Boolean, onResend: () -> Unit) {
+    val waiting = outbox.pending + outbox.rejected + outbox.unlinked
+    if (waiting == 0) {
+        Text(
+            text = "Nenhuma visita esperando envio.",
+            style = MinumTextStyles.Help,
+            color = MinumColors.TextSecondary
+        )
+        return
+    }
+    val hasProblem = outbox.rejected > 0 || outbox.lastError != null
+    MinumCallout(
+        tone = if (hasProblem || outbox.unlinked > 0) MinumCalloutTone.Warning else MinumCalloutTone.Info,
+        title = if (waiting == 1) "1 visita guardada no aparelho" else "$waiting visitas guardadas no aparelho",
+        text = buildList {
+            if (outbox.pending > 0) add("Na fila: ${outbox.pending}.")
+            if (outbox.rejected > 0) add("Recusadas: ${outbox.rejected}.")
+            if (outbox.unlinked > 0) add("Sem vínculo com o Odoo: ${outbox.unlinked}.")
+            outbox.lastError?.let { add("Último problema: $it.") }
+        }.joinToString(" ")
+    )
+    if (isConfigured && outbox.pending + outbox.rejected > 0) {
+        MinumButton(
+            text = "Tentar enviar agora",
+            onClick = onResend,
+            variant = MinumButtonVariant.Outline,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

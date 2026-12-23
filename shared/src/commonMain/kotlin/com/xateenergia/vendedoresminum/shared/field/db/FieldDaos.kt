@@ -106,4 +106,29 @@ interface OutboxDao {
             "WHERE id = :id"
     )
     suspend fun markFailed(id: String, error: String, atMillis: Long)
+
+    /** Tira o item da fila sem ter sido enviado (recusado, sem vinculo, so conferido). */
+    @Query(
+        "UPDATE outbox SET status = :status, attempts = attempts + 1, lastError = :error, " +
+            "updatedAtMillis = :atMillis WHERE id = :id"
+    )
+    suspend fun markStopped(id: String, status: String, error: String?, atMillis: Long)
+
+    /** Devolve a fila todos os itens numa situacao. Retorna quantos voltaram. */
+    @Query("UPDATE outbox SET status = :to, attempts = 0, updatedAtMillis = :atMillis WHERE status = :from")
+    suspend fun requeueAll(from: String, to: String, atMillis: Long): Int
+
+    /** O mesmo, so para uma parada. */
+    @Query(
+        "UPDATE outbox SET status = :to, attempts = 0, updatedAtMillis = :atMillis " +
+            "WHERE status = :from AND routeId = :routeId AND stopId = :stopId"
+    )
+    suspend fun requeueStop(routeId: String, stopId: String, from: String, to: String, atMillis: Long): Int
+
+    /** Erro mais recente entre os itens que ainda nao sairam. */
+    @Query(
+        "SELECT lastError FROM outbox WHERE status IN (:statuses) AND lastError IS NOT NULL " +
+            "ORDER BY updatedAtMillis DESC LIMIT 1"
+    )
+    fun observeLastError(statuses: List<String>): Flow<String?>
 }

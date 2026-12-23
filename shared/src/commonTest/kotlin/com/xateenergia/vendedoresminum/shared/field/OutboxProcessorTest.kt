@@ -127,4 +127,30 @@ class OutboxProcessorTest {
 
         assertEquals(listOf("a", "b"), sent)
     }
+
+    @Test
+    fun recusado_sem_vinculo_e_conferido_saem_da_fila_sem_nova_tentativa() = runTest {
+        enqueue("recusada", createdAt = 1)
+        enqueue("sem-lead", createdAt = 2)
+        enqueue("conferida", createdAt = 3)
+        val gateway = SyncGateway { _, key, _ ->
+            sent += key
+            when (key) {
+                "recusada" -> SendResult.Rejected("Lead 9 nao encontrado")
+                "sem-lead" -> SendResult.Unlinked
+                else -> SendResult.Simulated
+            }
+        }
+
+        val result = processor(gateway = gateway).runOnce()
+        processor(gateway = gateway).runOnce()
+
+        assertEquals(OutboxRunResult(delivered = 0, failed = 0, stopped = 3), result)
+        assertEquals(3, sent.size)
+        val rejected = outbox.rows.value.getValue("recusada")
+        assertEquals(OutboxStatus.REJECTED.wireValue, rejected.status)
+        assertEquals("Lead 9 nao encontrado", rejected.lastError)
+        assertEquals(OutboxStatus.UNLINKED.wireValue, outbox.rows.value.getValue("sem-lead").status)
+        assertEquals(OutboxStatus.SIMULATED.wireValue, outbox.rows.value.getValue("conferida").status)
+    }
 }

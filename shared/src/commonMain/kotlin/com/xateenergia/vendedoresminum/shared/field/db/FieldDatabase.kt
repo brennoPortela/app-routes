@@ -21,11 +21,12 @@ import kotlinx.coroutines.Dispatchers
         VisitPhotoEntity::class,
         OutboxEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     // 1 -> 2: coluna "attempt" em stop_progress e visit_photos (retorno ao cliente
     // ausente). Quem ja tinha dados fica na tentativa 1.
-    autoMigrations = [AutoMigration(from = 1, to = 2)]
+    // 2 -> 3: coluna "odooLeadId" em field_stops (nota no lead do Odoo).
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)]
 )
 @ConstructedBy(FieldDatabaseConstructor::class)
 abstract class FieldDatabase : RoomDatabase() {

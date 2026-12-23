@@ -1355,7 +1355,8 @@ class VisitPlanningViewModel @Inject constructor(
                     coordinate = customer.navigationCoordinate,
                     customerName = customer.name,
                     address = customer.address,
-                    phone = customer.phone
+                    phone = customer.phone,
+                    odooLeadId = customer.odooLeadId?.takeIf { it > 0L }
                 )
             )
         )

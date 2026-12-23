@@ -22,6 +22,8 @@ import com.xateenergia.vendedoresminum.presentation.screens.visit.PausedRoutePan
 import com.xateenergia.vendedoresminum.presentation.screens.visit.PendingStopsSheet
 import com.xateenergia.vendedoresminum.presentation.screens.visit.SkipStopSheet
 import com.xateenergia.vendedoresminum.shared.field.FieldStopState
+import com.xateenergia.vendedoresminum.shared.field.OutboxSummary
+import com.xateenergia.vendedoresminum.shared.field.ServerConfig
 import com.xateenergia.vendedoresminum.shared.field.StopSyncState
 import com.xateenergia.vendedoresminum.shared.route.RouteStop
 import com.xateenergia.vendedoresminum.shared.visit.StopPhase
@@ -53,6 +55,7 @@ import com.xateenergia.vendedoresminum.presentation.screens.home.HomeContent
 import com.xateenergia.vendedoresminum.presentation.screens.home.HomeUiState
 import com.xateenergia.vendedoresminum.presentation.screens.myday.MyDayContent
 import com.xateenergia.vendedoresminum.presentation.screens.myday.MyDayUiState
+import com.xateenergia.vendedoresminum.presentation.screens.settings.SendingCard
 import com.xateenergia.vendedoresminum.presentation.screens.settings.SettingsContent
 import com.xateenergia.vendedoresminum.presentation.screens.settings.SettingsUiState
 import com.xateenergia.vendedoresminum.presentation.screens.sharedroutes.SharedRoutesContent
@@ -334,6 +337,20 @@ class ScreenScreenshotTest(private val width: Width) {
             onOnlyActiveByDefaultChange = {},
             onClearAllData = noop
         )
+    }
+
+    @Test
+    fun settingsSending() = shot("24_envio_das_visitas") {
+        Column(
+            modifier = Modifier.fillMaxSize().background(MinumColors.Page).padding(MinumSpacing.ScreenHorizontal)
+        ) {
+            SendingCard(
+                server = ServerConfig("https://servidor.exemplo.com.br", "x".repeat(24), "Ana Souza"),
+                outbox = OutboxSummary(pending = 2, rejected = 1, unlinked = 1, lastError = "Lead 123 nao encontrado no Odoo"),
+                onSaveServer = { _, _, _ -> },
+                onResendQueue = noop
+            )
+        }
     }
 
     @Test

@@ -11,7 +11,7 @@ O projeto segue MVVM em camadas:
 - `presentation`: telas Jetpack Compose, ViewModels, navegação e componentes reutilizáveis.
 - `utils`: normalização de cabeçalhos, formatação e cálculo geográfico.
 
-A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Room e a busca por proximidade usa bounding box + Haversine localmente. Não há login nem Firebase: o app abre direto no Início e guarda tudo no aparelho até o backend (fleet-routes-service) ser conectado. A sessão é uma abstração local (`SessionProvider`).
+A lógica crítica funciona offline: rotas, clientes e atendimentos ficam no Room e a busca por proximidade usa bounding box + Haversine localmente. Não há login nem Firebase: o app abre direto no Início e guarda tudo no aparelho; as visitas encerradas saem pela fila de envio para o [backend](backend/README.md), quando ele está configurado. A sessão é uma abstração local (`SessionProvider`).
 
 ## Funcionalidades implementadas
 
@@ -59,9 +59,10 @@ Em **Configurações → Modo de teste (só no debug)**:
 
 - **Carregar rota de exemplo:** paradas fictícias, completas e parciais, de `app/src/debug/assets/rota_exemplo.json`. Uma delas, sem coordenada, é recusada de propósito.
 - **Criar parada onde estou** ou **nas coordenadas coladas:** aceita `-3.7319, -38.5267` ou um link do Google Maps.
-- **Fila de envio:** o envio é simulado e confirma em cerca de 3 segundos. A chave "Simular falha no envio" deixa os itens pendentes, para testar a nova tentativa. Nada sai do aparelho.
+- **ID do lead no Odoo:** opcional ao criar uma parada; é o cliente que recebe a nota. No arquivo de rota, o campo é `odoo_lead_id`.
+- **Fila de envio:** sem servidor em Configurações, o envio é simulado (cerca de 3 segundos) e nada sai do aparelho. A chave "Simular falha no envio" deixa os itens pendentes, para testar a nova tentativa.
 
-No APK de release esse modo não aparece e nada é enviado: o backend ainda não está conectado.
+No APK de release esse modo não aparece. Sem servidor configurado, nada é enviado e as visitas ficam na fila.
 
 ## Modelo de planilha
 

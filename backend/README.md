@@ -35,6 +35,27 @@ existe (o lead) e marca a visita como `SIMULADO`, sem escrever nada no Odoo.
 ./gradlew :backend:test         # testes (Odoo simulado, nada sai da máquina)
 ```
 
+## Ligar o app ao backend
+
+No app, em **Configurações → Envio das visitas**, preencha seu nome, o endereço
+do servidor e o código de acesso (o valor de `APP_TOKEN_TESTE`). Nada disso vai
+dentro do APK.
+
+- O APK de debug aceita `http://` para testar na mesma rede Wi-Fi, por exemplo
+  `http://192.168.0.10:8080` (o IP do computador; libere a porta no firewall).
+  Nesse caso o código de acesso trafega sem criptografia: use só numa rede de
+  confiança. O APK de release aceita só `https://`.
+- A parada precisa do ID do lead (`odoo_lead_id` na rota, ou o campo "ID do lead
+  no Odoo" do Modo de teste). Sem ele, a visita fica "Aguardando vínculo com o Odoo".
+
+| O que aparece no app | O que aconteceu |
+|---|---|
+| Pendente de envio / Falha no envio, vai tentar de novo | sem internet, servidor ou Odoo fora; o app tenta sozinho |
+| Enviado | nota postada no lead |
+| Conferido, sem nota no Odoo | `ODOO_POSTAR_NOTAS=false`. Não é postada depois, mesmo que a opção mude |
+| Aguardando vínculo com o Odoo | parada sem ID do lead; volta para a fila quando o ID chegar com a rota |
+| Envio recusado | erro definitivo. Corrija a causa, use `reprocessar` no backend e toque em "Tentar enviar agora" no app |
+
 ## Teste manual da conexão com o Odoo
 
 Usa as mesmas variáveis. Por padrão **só lê**:

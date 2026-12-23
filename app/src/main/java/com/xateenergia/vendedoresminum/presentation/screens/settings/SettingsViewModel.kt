@@ -1,11 +1,18 @@
 package com.xateenergia.vendedoresminum.presentation.screens.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xateenergia.vendedoresminum.data.repository.CustomerRepository
 import com.xateenergia.vendedoresminum.data.repository.PlannedRouteRepository
 import com.xateenergia.vendedoresminum.data.repository.SettingsRepository
+import com.xateenergia.vendedoresminum.data.sync.OutboxScheduler
+import com.xateenergia.vendedoresminum.data.sync.ServerSettings
+import com.xateenergia.vendedoresminum.shared.field.FieldVisitRepository
+import com.xateenergia.vendedoresminum.shared.field.OutboxSummary
+import com.xateenergia.vendedoresminum.shared.field.ServerConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,24 +24,34 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
     private val customerRepository: CustomerRepository,
-    private val plannedRouteRepository: PlannedRouteRepository
+    private val plannedRouteRepository: PlannedRouteRepository,
+    private val fieldVisitRepository: FieldVisitRepository,
+    private val serverSettings: ServerSettings
 ) : ViewModel() {
     private val transient = MutableStateFlow(SettingsTransientState())
+    private val sending = combine(
+        serverSettings.config,
+        fieldVisitRepository.observeOutboxSummary()
+    ) { server, outbox -> server to outbox }
 
     val state: StateFlow<SettingsUiState> = combine(
         settingsRepository.defaultRadiusKm,
         settingsRepository.mapMode,
         settingsRepository.onlyActiveByDefault,
-        transient
-    ) { radius, mapMode, onlyActive, transientState ->
+        transient,
+        sending
+    ) { radius, mapMode, onlyActive, transientState, (server, outbox) ->
         SettingsUiState(
             defaultRadiusKm = radius,
             mapMode = mapMode,
             onlyActiveByDefault = onlyActive,
             isClearing = transientState.isClearing,
-            message = transientState.message
+            message = transientState.message,
+            server = server,
+            outbox = outbox
         )
     }.stateIn(
         scope = viewModelScope,
@@ -57,6 +74,21 @@ class SettingsViewModel @Inject constructor(
     fun setOnlyActiveByDefault(value: Boolean) {
         viewModelScope.launch {
             settingsRepository.setOnlyActiveByDefault(value)
+        }
+    }
+
+    fun saveServer(sellerName: String, address: String, accessToken: String) {
+        val problem = serverSettings.save(sellerName, address, accessToken)
+        if (problem == null) OutboxScheduler.scheduleNow(context)
+        transient.update { it.copy(message = problem ?: "Dados de envio salvos.") }
+    }
+
+    /** Tenta agora tudo o que esta parado, inclusive o que o servidor recusou. */
+    fun resendQueue() {
+        viewModelScope.launch {
+            fieldVisitRepository.retryRejected()
+            OutboxScheduler.scheduleNow(context)
+            transient.update { it.copy(message = "Envio pedido. Com internet, as visitas saem em instantes.") }
         }
     }
 
@@ -89,7 +121,9 @@ data class SettingsUiState(
     val mapMode: String = "NORMAL",
     val onlyActiveByDefault: Boolean = true,
     val isClearing: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    val server: ServerConfig = ServerConfig(),
+    val outbox: OutboxSummary = OutboxSummary()
 )
 
 private data class SettingsTransientState(

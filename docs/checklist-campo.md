@@ -44,11 +44,11 @@ Teste no celular, na rua. Marque cada item. Se algo der errado, anote **o númer
 ## Fila de envio (sem internet)
 
 - [ ] 20. Com o celular em **modo avião**, faça um atendimento: a gaveta **Pendências** mostra "Pendente de envio".
-- [ ] 21. Desligue o modo avião: em alguns segundos aparece "Enviado". O envio é simulado; nada sai do celular.
+- [ ] 21. Desligue o modo avião: em alguns segundos aparece "Enviado". Sem servidor em Configurações, o envio é simulado e nada sai do celular.
 - [ ] 22. Em **Modo de teste**, ligue **Simular falha no envio** e faça um atendimento: aparece "Falha no envio, vai tentar de novo". Desligue a falha e toque em **Enviar agora**: vira "Enviado".
 
 ## Para saber
 
 - O APK de teste não tem chave do Google: navegação guiada e cálculo de rota pelas ruas ficam desligados de propósito.
-- Nada é enviado para servidor nenhum. O backend ainda não está conectado.
+- Sem servidor em Configurações → Envio das visitas, nada é enviado. Para ligar, ver `backend/README.md`.
 - Voltar a um cliente **ausente** é permitido. A ausência continua registrada, e a nova visita entra na fila como outro envio.

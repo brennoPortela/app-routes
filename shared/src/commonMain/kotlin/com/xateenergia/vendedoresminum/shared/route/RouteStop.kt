@@ -18,7 +18,9 @@ data class RouteStop(
     val phone: String? = null,
     val reference: String? = null,
     val meterCode: String? = null,
-    val consumptionKwh: Double? = null
+    val consumptionKwh: Double? = null,
+    /** ID do cliente no Odoo, que e o ID do lead (crm.lead). */
+    val odooLeadId: Long? = null
 ) {
     /** Como a parada aparece na tela: nome, referencia, medidor ou o numero da parada. */
     val title: String

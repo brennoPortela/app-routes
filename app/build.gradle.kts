@@ -177,4 +177,8 @@ dependencies {
 
     // ===== Testes =====
     testImplementation("junit:junit:4.13.2")
+    // Worker da fila de envio no JVM, sem emulador.
+    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation("androidx.test:core:1.6.1")
+    testImplementation("org.robolectric:robolectric:4.16")
 }
