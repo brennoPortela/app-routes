@@ -90,7 +90,7 @@ translúcido; a partir do Android 9 ela sai no verde escuro da marca.
 - **Proximidade do check-in:** Próximo até 150 m, Nas proximidades até 500 m, Distante até 1.500 m, Muito distante acima disso.
 - **Parada:** Visitado (verde), Não visitado (vermelho).
 - **Limite:** no máximo 24 paradas por rota; o contador aparece como "X/24".
-- **Trava de auditoria:** rota com execução registrada é somente leitura e mostra o aviso correspondente.
+- **Trava de auditoria:** numa rota já iniciada, paradas e atendimentos não mudam mais e a tela avisa; o status da rota ainda pode ser corrigido.
 
 Use sempre `RouteVocabulary` para esses textos, nunca strings soltas na tela.
 
