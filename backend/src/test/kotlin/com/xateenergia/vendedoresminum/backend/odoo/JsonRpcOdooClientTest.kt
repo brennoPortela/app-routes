@@ -66,7 +66,7 @@ class JsonRpcOdooClientTest {
     fun login_e_nota_seguem_o_formato_do_json_rpc() = runBlocking {
         val odoo = client { if (it.isAuthenticate()) ok("7") else ok("991") }
 
-        val id = odoo.postNote("res.partner", 42, "Cliente pediu proposta.")
+        val id = odoo.postNote("crm.lead", 42, "Cliente pediu proposta.")
 
         assertEquals(991, id)
         assertEquals(listOf("https://odoo.exemplo.test/jsonrpc"), urls.distinct())
@@ -85,7 +85,7 @@ class JsonRpcOdooClientTest {
         assertEquals("execute_kw", post.params().getValue("method").jsonPrimitive.content)
         assertEquals(
             Json.parseToJsonElement(
-                """["base-de-teste",7,"${config.apiKey}","res.partner","message_post",[[42]],""" +
+                """["base-de-teste",7,"${config.apiKey}","crm.lead","message_post",[[42]],""" +
                     """{"body":"Cliente pediu proposta.","message_type":"comment","subtype_xmlid":"mail.mt_note"}]"""
             ),
             post.args()
@@ -96,8 +96,8 @@ class JsonRpcOdooClientTest {
     fun o_uid_fica_guardado_entre_chamadas() = runBlocking {
         val odoo = client { if (it.isAuthenticate()) ok("7") else ok("1") }
 
-        odoo.postNote("res.partner", 42, "a")
-        odoo.postNote("res.partner", 42, "b")
+        odoo.postNote("crm.lead", 42, "a")
+        odoo.postNote("crm.lead", 42, "b")
 
         assertEquals(1, calls.count { it.isAuthenticate() })
     }
@@ -119,7 +119,7 @@ class JsonRpcOdooClientTest {
             if (it.isAuthenticate()) ok("7") else odooError("odoo.exceptions.ValidationError", "Campo obrigatorio")
         }
 
-        val error = assertFailsWith<OdooException> { odoo.postNote("res.partner", 42, "x") }
+        val error = assertFailsWith<OdooException> { odoo.postNote("crm.lead", 42, "x") }
 
         assertEquals(OdooException.Kind.DATA, error.kind)
         assertEquals("Campo obrigatorio", error.message)
@@ -131,9 +131,9 @@ class JsonRpcOdooClientTest {
         var next = "odoo.exceptions.MissingError"
         val odoo = client { if (it.isAuthenticate()) ok("7") else odooError(next, "x") }
 
-        assertEquals(OdooException.Kind.NOT_FOUND, assertFailsWith<OdooException> { odoo.postNote("res.partner", 1, "x") }.kind)
+        assertEquals(OdooException.Kind.NOT_FOUND, assertFailsWith<OdooException> { odoo.postNote("crm.lead", 1, "x") }.kind)
         next = "odoo.exceptions.AccessError"
-        assertEquals(OdooException.Kind.PERMISSION, assertFailsWith<OdooException> { odoo.postNote("res.partner", 1, "x") }.kind)
+        assertEquals(OdooException.Kind.PERMISSION, assertFailsWith<OdooException> { odoo.postNote("crm.lead", 1, "x") }.kind)
     }
 
     @Test
@@ -147,7 +147,7 @@ class JsonRpcOdooClientTest {
             }
         }
 
-        assertEquals(555, odoo.postNote("res.partner", 42, "x"))
+        assertEquals(555, odoo.postNote("crm.lead", 42, "x"))
         assertEquals(2, logins)
     }
 
@@ -157,7 +157,7 @@ class JsonRpcOdooClientTest {
             if (it.isAuthenticate()) ok("7") else odooError("odoo.exceptions.AccessDenied", "Access Denied")
         }
 
-        val error = assertFailsWith<OdooException> { odoo.postNote("res.partner", 42, "x") }
+        val error = assertFailsWith<OdooException> { odoo.postNote("crm.lead", 42, "x") }
 
         assertEquals(OdooException.Kind.AUTH, error.kind)
         assertEquals(2, calls.count { it.isAuthenticate() })
@@ -198,43 +198,46 @@ class JsonRpcOdooClientTest {
     }
 
     @Test
-    fun cliente_pelo_id_le_id_nome_e_cnpj() = runBlocking {
+    fun lead_pelo_id_inclui_arquivados() = runBlocking {
         val odoo = client {
             if (it.isAuthenticate()) ok("7")
-            else ok("""[{"id":42,"name":"Padaria Central","vat":"12.345.678/0001-90"}]""")
+            else ok("""[{"id":42,"name":"Padaria Central - solar","partner_name":"Padaria Central"}]""")
         }
 
-        val partner = odoo.findPartner(42)
+        val lead = odoo.findLead(42)
 
-        assertEquals(OdooPartner(42, "Padaria Central", "12.345.678/0001-90"), partner)
+        assertEquals(OdooLead(42, "Padaria Central - solar", "Padaria Central"), lead)
         val search = calls[1]
+        assertEquals("crm.lead", search.args()[3].jsonPrimitive.content)
         assertEquals("search_read", search.odooMethod())
         assertEquals(Json.parseToJsonElement("""[[["id","=",42]]]"""), search.args()[5])
         assertEquals(
-            Json.parseToJsonElement("""{"fields":["id","name","vat"],"limit":1}"""),
+            Json.parseToJsonElement(
+                """{"fields":["id","name","partner_name"],"limit":1,"context":{"active_test":false}}"""
+            ),
             search.args()[6]
         )
     }
 
     @Test
-    fun cliente_sem_cnpj_e_cliente_inexistente() = runBlocking {
-        var result = """[{"id":42,"name":"Sem CNPJ","vat":false}]"""
+    fun lead_sem_empresa_e_lead_inexistente() = runBlocking {
+        var result = """[{"id":42,"name":"Sem empresa","partner_name":false}]"""
         val odoo = client { if (it.isAuthenticate()) ok("7") else ok(result) }
 
-        assertNull(odoo.findPartner(42)?.vat)
+        assertNull(odoo.findLead(42)?.partnerName)
         result = "[]"
-        assertNull(odoo.findPartner(43))
+        assertNull(odoo.findLead(43))
     }
 
     @Test
     fun busca_de_nota_pelo_codigo_da_visita() = runBlocking {
         val odoo = client { if (it.isAuthenticate()) ok("7") else ok("""[{"id":991}]""") }
 
-        assertEquals(991, odoo.findMessageContaining("res.partner", 42, "visita-123"))
+        assertEquals(991, odoo.findMessageContaining("crm.lead", 42, "visita-123"))
         val search = calls[1]
         assertEquals("mail.message", search.args()[3].jsonPrimitive.content)
         assertEquals(
-            Json.parseToJsonElement("""[[["model","=","res.partner"],["res_id","=",42],["body","ilike","visita-123"]]]"""),
+            Json.parseToJsonElement("""[[["model","=","crm.lead"],["res_id","=",42],["body","ilike","visita-123"]]]"""),
             search.args()[5]
         )
         assertTrue(search.args()[5] is JsonArray)

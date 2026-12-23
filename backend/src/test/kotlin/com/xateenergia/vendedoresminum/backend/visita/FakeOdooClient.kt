@@ -2,14 +2,13 @@ package com.xateenergia.vendedoresminum.backend.visita
 
 import com.xateenergia.vendedoresminum.backend.odoo.OdooClient
 import com.xateenergia.vendedoresminum.backend.odoo.OdooException
-import com.xateenergia.vendedoresminum.backend.odoo.OdooPartner
-import kotlinx.serialization.json.JsonArray
+import com.xateenergia.vendedoresminum.backend.odoo.OdooLead
 
 /** Odoo de mentira: guarda as notas postadas e falha quando o teste pede. */
 class FakeOdooClient : OdooClient {
     data class Note(val model: String, val recordId: Long, val body: String)
 
-    val partners = mutableMapOf(42L to OdooPartner(42, "Padaria Central", "12.345.678/0001-90"))
+    val leads = mutableMapOf(42L to OdooLead(42, "Padaria Central - energia solar", "Padaria Central"))
     val notes = mutableListOf<Note>()
 
     /** Falhas lancadas antes de postar, uma por tentativa. */
@@ -24,14 +23,11 @@ class FakeOdooClient : OdooClient {
 
     override suspend fun authenticate(): Long = 7
 
-    override suspend fun findPartner(partnerId: Long): OdooPartner? {
+    override suspend fun findLead(leadId: Long): OdooLead? {
         findCalls++
         findFailure?.let { throw it }
-        return partners[partnerId]
+        return leads[leadId]
     }
-
-    override suspend fun searchPartners(domain: JsonArray, limit: Int): List<OdooPartner> =
-        partners.values.take(limit)
 
     override suspend fun postNote(model: String, recordId: Long, body: String): Long {
         postFailures.removeFirstOrNull()?.let { throw it }

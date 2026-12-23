@@ -17,13 +17,13 @@ import kotlinx.coroutines.runBlocking
  *   ./gradlew :backend:conferirOdoo
  *       faz o login e mostra o uid (so leitura)
  *   ./gradlew :backend:conferirOdoo --args="--cliente 123"
- *       tambem mostra o cliente 123 (id, nome, CNPJ/CPF), so leitura
+ *       tambem mostra o cliente 123 (ID do lead no Odoo), so leitura
  *   ./gradlew :backend:conferirOdoo --args="--cliente 123 --postar-nota-de-teste"
- *       posta uma nota de teste no cliente 123. Recusado na base de producao.
+ *       posta uma nota de teste no lead 123. Recusado na base de producao.
  */
 fun main(args: Array<String>) {
     val clienteId = args.valueAfter("--cliente")?.let {
-        it.toLongOrNull() ?: fail("--cliente precisa ser um numero (ID do res.partner)")
+        it.toLongOrNull() ?: fail("--cliente precisa ser um numero (ID do lead no Odoo)")
     }
     val postar = "--postar-nota-de-teste" in args
 
@@ -52,18 +52,18 @@ fun main(args: Array<String>) {
             val uid = client.authenticate()
             println("Login ok. uid = $uid")
             if (clienteId != null) {
-                val partner = client.findPartner(clienteId)
-                if (partner == null) {
-                    println("Cliente $clienteId nao encontrado no Odoo (res.partner).")
+                val lead = client.findLead(clienteId)
+                if (lead == null) {
+                    println("Lead $clienteId nao encontrado no Odoo (crm.lead).")
                     exitProcess(3)
                 }
-                println("Cliente: id=${partner.id}  nome=${partner.name}  CNPJ/CPF=${partner.vat ?: "-"}")
+                println("Lead: id=${lead.id}  nome=${lead.name}  empresa=${lead.partnerName ?: "-"}")
             }
             if (postar && clienteId != null) {
                 val agora = ZonedDateTime.now(java.time.ZoneId.of("America/Sao_Paulo"))
                     .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
                 val id = client.postNote(
-                    VisitCommentService.PARTNER_MODEL,
+                    VisitCommentService.LEAD_MODEL,
                     clienteId,
                     "Nota de teste do app de rotas ($agora). Pode apagar."
                 )

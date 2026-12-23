@@ -186,17 +186,17 @@ class VisitCommentService(
     }
 
     private suspend fun attempt(record: VisitCommentRecord): Outcome {
-        val partnerId = record.comment.clienteId
+        val leadId = record.comment.clienteId
             ?: return Outcome.Failed(retryable = false, message = "Cliente sem ID do Odoo")
         return try {
-            odoo.findPartner(partnerId)
-                ?: return Outcome.Failed(retryable = false, message = "Cliente $partnerId nao encontrado no Odoo")
+            odoo.findLead(leadId)
+                ?: return Outcome.Failed(retryable = false, message = "Lead $leadId nao encontrado no Odoo")
             if (!postNotes) return Outcome.Simulated
             if (record.attempts > 0) {
-                odoo.findMessageContaining(PARTNER_MODEL, partnerId, record.visitId)
+                odoo.findMessageContaining(LEAD_MODEL, leadId, record.visitId)
                     ?.let { return Outcome.Sent(it) }
             }
-            Outcome.Sent(odoo.postNote(PARTNER_MODEL, partnerId, NoteFormatter.format(record.comment)))
+            Outcome.Sent(odoo.postNote(LEAD_MODEL, leadId, NoteFormatter.format(record.comment)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: OdooException) {
@@ -214,8 +214,8 @@ class VisitCommentService(
     }
 
     companion object {
-        /** A nota vai para o contato do cliente no Odoo. */
-        const val PARTNER_MODEL = "res.partner"
+        /** O ID do cliente no app e o ID do lead: a nota vai para o historico do lead. */
+        const val LEAD_MODEL = "crm.lead"
 
         /** 2 s, 4 s, 8 s, 16 s, 32 s, no maximo 60 s. */
         fun defaultBackoff(attempt: Int): Duration =

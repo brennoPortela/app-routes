@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class VisitCommentRequest(
     val visitId: String,
-    /** ID do cliente no Odoo (`res.partner`). Null: cliente ainda sem vinculo. */
+    /** ID do cliente no Odoo, que e o ID do lead (`crm.lead`). Null: cliente sem vinculo. */
     val clienteId: Long? = null,
     val vendedor: String,
     /** Data e hora da visita, ISO-8601 com fuso. Ex.: `2026-12-23T14:05:00-03:00`. */

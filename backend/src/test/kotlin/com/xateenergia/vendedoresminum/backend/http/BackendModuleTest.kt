@@ -136,11 +136,11 @@ class BackendModuleTest {
         assertEquals(1, Json.parseToJsonElement(list.bodyAsText()).jsonArray.size)
         assertEquals(HttpStatusCode.BadRequest, client.get("/visitas/comentarios?status=xyz") { auth() }.status)
 
-        val partner = client.get("/odoo/clientes/42") { auth() }
-        assertEquals(HttpStatusCode.OK, partner.status)
+        val lead = client.get("/odoo/clientes/42") { auth() }
+        assertEquals(HttpStatusCode.OK, lead.status)
         assertEquals(
             "Padaria Central",
-            Json.parseToJsonElement(partner.bodyAsText()).jsonObject.getValue("nome").jsonPrimitive.content
+            Json.parseToJsonElement(lead.bodyAsText()).jsonObject.getValue("empresa").jsonPrimitive.content
         )
         assertEquals(HttpStatusCode.NotFound, client.get("/odoo/clientes/999") { auth() }.status)
     }

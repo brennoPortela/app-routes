@@ -82,23 +82,21 @@ class JsonRpcOdooClient(
         return uid
     }
 
-    override suspend fun findPartner(partnerId: Long): OdooPartner? =
-        searchPartners(
-            domain = buildJsonArray { addJsonArray { add("id"); add("="); add(partnerId) } },
-            limit = 1
-        ).firstOrNull()
-
-    override suspend fun searchPartners(domain: JsonArray, limit: Int): List<OdooPartner> {
+    override suspend fun findLead(leadId: Long): OdooLead? {
         val result = executeKw(
-            model = "res.partner",
+            model = "crm.lead",
             method = "search_read",
-            args = buildJsonArray { add(domain) },
+            args = buildJsonArray {
+                addJsonArray { addJsonArray { add("id"); add("="); add(leadId) } }
+            },
             kwargs = buildJsonObject {
-                putJsonArray("fields") { add("id"); add("name"); add("vat") }
-                put("limit", limit)
+                putJsonArray("fields") { add("id"); add("name"); add("partner_name") }
+                put("limit", 1)
+                // Lead perdido fica arquivado (active=false): tambem conta.
+                putJsonObject("context") { put("active_test", false) }
             }
         )
-        return (result as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.toPartner() }
+        return ((result as? JsonArray)?.firstOrNull() as? JsonObject)?.toLead()
     }
 
     override suspend fun postNote(model: String, recordId: Long, body: String): Long {
@@ -232,10 +230,9 @@ class JsonRpcOdooClient(
         return OdooException(kind, message.take(MAX_ERROR_LENGTH))
     }
 
-    private fun JsonObject.toPartner(): OdooPartner? {
+    private fun JsonObject.toLead(): OdooLead? {
         val id = get("id").asId() ?: return null
-        val name = get("name").text().orEmpty()
-        return OdooPartner(id = id, name = name, vat = get("vat").text())
+        return OdooLead(id = id, name = get("name").text().orEmpty(), partnerName = get("partner_name").text())
     }
 
     /** Texto de um campo do Odoo. Campo vazio vem como `false`: vira null. */

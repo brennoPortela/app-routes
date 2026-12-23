@@ -128,16 +128,16 @@ fun Application.backendModule(
                 call.respond(service.list(status).map { VisitCommentResponse.from(it) })
             }
 
-            // Confere se o ID de cliente que o app tem existe no Odoo.
+            // Confere se o ID de cliente (ID do lead) que o app tem existe no Odoo.
             get("/odoo/clientes/{id}") {
                 val id = call.parameters["id"]?.toLongOrNull()
                     ?: return@get call.respond(HttpStatusCode.BadRequest, ErrorResponse("id invalido"))
                 try {
-                    val partner = odoo.findPartner(id)
-                    if (partner == null) {
-                        call.respond(HttpStatusCode.NotFound, ErrorResponse("Cliente nao encontrado no Odoo"))
+                    val lead = odoo.findLead(id)
+                    if (lead == null) {
+                        call.respond(HttpStatusCode.NotFound, ErrorResponse("Lead nao encontrado no Odoo"))
                     } else {
-                        call.respond(ClienteOdoo(partner.id, partner.name, partner.vat))
+                        call.respond(ClienteOdoo(lead.id, lead.name, lead.partnerName))
                     }
                 } catch (e: OdooException) {
                     val code = if (e.retryable) HttpStatusCode.BadGateway else HttpStatusCode.UnprocessableEntity
@@ -149,7 +149,7 @@ fun Application.backendModule(
 }
 
 @Serializable
-data class ClienteOdoo(val id: Long, val nome: String, val cnpjCpf: String? = null)
+data class ClienteOdoo(val id: Long, val nome: String, val empresa: String? = null)
 
 /** PENDENTE: 202 (ainda enviando). Os demais: 200, com o status no corpo. */
 private suspend fun ApplicationCall.respondRecord(record: VisitCommentRecord) {

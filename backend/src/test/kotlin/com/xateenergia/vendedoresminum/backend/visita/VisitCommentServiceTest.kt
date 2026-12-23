@@ -2,7 +2,7 @@ package com.xateenergia.vendedoresminum.backend.visita
 
 import com.xateenergia.vendedoresminum.backend.odoo.OdooException
 import com.xateenergia.vendedoresminum.backend.odoo.OdooException.Kind
-import com.xateenergia.vendedoresminum.backend.odoo.OdooPartner
+import com.xateenergia.vendedoresminum.backend.odoo.OdooLead
 import com.xateenergia.vendedoresminum.backend.visita.VisitCommentService.SubmitResult
 import java.time.Clock
 import java.time.Instant
@@ -47,7 +47,7 @@ class VisitCommentServiceTest {
     )
 
     @Test
-    fun posta_a_nota_no_cliente_e_guarda_o_id_da_mensagem() = runTest {
+    fun posta_a_nota_no_lead_e_guarda_o_id_da_mensagem() = runTest {
         val service = service()
 
         val result = service.submit(comment())
@@ -57,7 +57,7 @@ class VisitCommentServiceTest {
         assertEquals(1001, result.record.odooMessageId)
         assertEquals(1, result.record.attempts)
         val note = odoo.notes.single()
-        assertEquals("res.partner", note.model)
+        assertEquals("crm.lead", note.model)
         assertEquals(42, note.recordId)
         assertTrue("Cliente pediu proposta." in note.body)
         assertTrue("Ana Souza" in note.body)
@@ -99,7 +99,7 @@ class VisitCommentServiceTest {
     }
 
     @Test
-    fun cliente_inexistente_no_odoo_vira_erro_definitivo() = runTest {
+    fun lead_inexistente_no_odoo_vira_erro_definitivo() = runTest {
         val service = service()
 
         val result = service.submit(comment(clienteId = 999))
@@ -205,7 +205,7 @@ class VisitCommentServiceTest {
     fun reprocessar_depois_de_corrigir_a_causa() = runTest {
         val service = service()
         service.submit(comment(clienteId = 999))
-        odoo.partners[999] = OdooPartner(999, "Cliente corrigido", null)
+        odoo.leads[999] = OdooLead(999, "Lead corrigido", null)
 
         val record = service.reprocess(comment().visitId)
 

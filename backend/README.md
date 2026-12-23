@@ -5,8 +5,9 @@ O app nunca fala com o Odoo nem guarda a chave de API (um APK pode ser
 descompilado). Só o backend conhece a chave, por variável de ambiente.
 
 Nesta fase o backend faz uma coisa: recebe o comentário da visita e o posta
-como **nota interna** no histórico (chatter) do cliente no Odoo 18
-(`res.partner`, pelo ID do cliente no Odoo).
+como **nota interna** no histórico (chatter) do cliente no Odoo 18. O ID do
+cliente no app é o ID do **lead** (`crm.lead`): a nota vai para o lead,
+inclusive se ele estiver arquivado (perdido).
 
 ## Configuração
 
@@ -25,7 +26,7 @@ variáveis de ambiente (no Cloud Run, pelo Secret Manager):
 
 **Não poste notas de teste na base de produção.** Sem uma base de staging,
 deixe `ODOO_POSTAR_NOTAS=false`: o backend faz o login, confere se o cliente
-existe e marca a visita como `SIMULADO`, sem escrever nada no Odoo.
+existe (o lead) e marca a visita como `SIMULADO`, sem escrever nada no Odoo.
 
 ## Rodar
 
@@ -40,7 +41,7 @@ Usa as mesmas variáveis. Por padrão **só lê**:
 
 ```bash
 ./gradlew :backend:conferirOdoo                          # login e uid
-./gradlew :backend:conferirOdoo --args="--cliente 123"   # e o cliente 123
+./gradlew :backend:conferirOdoo --args="--cliente 123"   # e o lead 123
 ```
 
 Para postar uma nota de teste (só numa base de staging; o comando recusa a de produção):
@@ -60,14 +61,14 @@ Todas as rotas, menos `/saude`, pedem `Authorization: Bearer <APP_TOKEN_TESTE>`.
 | `GET /visitas/{visitId}/comentario` | status do envio |
 | `POST /visitas/{visitId}/comentario/reprocessar` | tenta de novo uma visita com `ERRO` |
 | `GET /visitas/comentarios?status=ERRO` | lista as visitas (filtro opcional) |
-| `GET /odoo/clientes/{id}` | confere se o ID do cliente existe no Odoo |
+| `GET /odoo/clientes/{id}` | confere se o ID do cliente (lead) existe no Odoo |
 
 Corpo do `POST`:
 
-```json
+```jsonc
 {
   "visitId": "3f6b1c2e-0000-4000-8000-000000000001",
-  "clienteId": 123,
+  "clienteId": 123,         // ID do lead (crm.lead)
   "vendedor": "Ana Souza",
   "dataHora": "2026-12-23T14:05:00-03:00",
   "comentario": "Cliente pediu proposta"
@@ -89,7 +90,7 @@ HTTP 202 enquanto `PENDENTE`, 200 nos demais, 409 se o mesmo `visitId` chegar co
 
 - O `POST` responde em até 3 s. A nota é postada em segundo plano.
 - Rede, timeout, HTTP 429 e 5xx: novas tentativas com espera de 2, 4, 8, 16 e 32 s (máximo de 60 s).
-- Chave recusada, sem permissão, cliente inexistente ou erro de dados: `ERRO`, sem nova tentativa sozinha.
+- Chave recusada, sem permissão, lead inexistente ou erro de dados: `ERRO`, sem nova tentativa sozinha.
 - Login: `authenticate` uma vez, uid guardado. Se o Odoo negar acesso, faz login de novo uma vez.
 - Sem duplicar: a nota leva o código da visita. Antes de repetir um envio, o backend procura no Odoo uma nota com esse código.
 - Logs nunca levam a chave, o token nem o texto do comentário (só o tamanho).

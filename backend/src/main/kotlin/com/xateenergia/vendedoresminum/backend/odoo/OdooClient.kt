@@ -1,17 +1,15 @@
 package com.xateenergia.vendedoresminum.backend.odoo
 
-import kotlinx.serialization.json.JsonArray
-
 /** O que o backend precisa do Odoo. A implementacao real e [JsonRpcOdooClient]. */
 interface OdooClient {
     /** Faz o login (ou usa o uid guardado) e devolve o uid do usuario da API. */
     suspend fun authenticate(): Long
 
-    /** Contato `res.partner` pelo ID, ou null se nao existe (ou esta arquivado). */
-    suspend fun findPartner(partnerId: Long): OdooPartner?
-
-    /** Busca contatos por um dominio do Odoo, por exemplo `[["vat", "=", "..."]]`. */
-    suspend fun searchPartners(domain: JsonArray, limit: Int = 20): List<OdooPartner>
+    /**
+     * Lead/oportunidade `crm.lead` pelo ID (o ID do cliente no app), ou null se
+     * nao existe. Acha tambem leads arquivados (perdidos).
+     */
+    suspend fun findLead(leadId: Long): OdooLead?
 
     /** Posta uma nota interna no historico (chatter) do registro e devolve o ID da mensagem. */
     suspend fun postNote(model: String, recordId: Long, body: String): Long
@@ -23,7 +21,8 @@ interface OdooClient {
     suspend fun findMessageContaining(model: String, recordId: Long, text: String): Long?
 }
 
-data class OdooPartner(val id: Long, val name: String, val vat: String?)
+/** [partnerName]: nome da empresa no lead, quando preenchido. */
+data class OdooLead(val id: Long, val name: String, val partnerName: String?)
 
 /** Falha ao falar com o Odoo, ja classificada. [retryable] diz se vale tentar de novo. */
 class OdooException(
