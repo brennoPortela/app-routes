@@ -130,8 +130,6 @@ internal fun MyDayContent(
 
                 MyDayPrimaryRoute(
                     route = state.priorityRoute,
-                    completedStops = state.completedStops,
-                    totalStops = state.totalStops,
                     onOpenRoute = onOpenSharedRoute
                 )
 
@@ -174,8 +172,6 @@ internal fun MyDayContent(
 @Composable
 private fun MyDayPrimaryRoute(
     route: SharedRouteAssignment?,
-    completedStops: Int,
-    totalStops: Int,
     onOpenRoute: (String) -> Unit
 ) {
     val isInProgress = route?.status?.lowercase(Locale.ROOT) == "in_progress"
@@ -189,6 +185,9 @@ private fun MyDayPrimaryRoute(
             return@MinumCard
         }
 
+        // Progresso so desta rota; os numeros do dia inteiro ficam em "Meta do dia".
+        val totalStops = route.stops.size
+        val completedStops = route.resultCount()
         MinumCardHeader(
             eyebrow = if (isInProgress) "Rota em andamento" else "Prioridade da agenda",
             title = route.name,
@@ -387,13 +386,12 @@ private fun SharedRouteAgendaCard(
         "completed", "concluida", "not_completed", "nao_concluida"
     )
     val isInProgress = route.status.lowercase(Locale.ROOT) == "in_progress"
-    val resultCount = route.stops.count { it.status.lowercase(Locale.ROOT) in setOf("visited", "not_visited") }
 
     MinumCard(modifier = Modifier.fillMaxWidth()) {
         MinumCardHeader(
             title = route.name,
             help = listOfNotNull(
-                "$resultCount/${route.stops.size} paradas com resultado",
+                "${route.resultCount()}/${route.stops.size} paradas com resultado",
                 route.dueDate?.let { "cumprir até ${formatDate(it)}" }
             ).joinToString(" · "),
             trailing = { MinumStatusPill(RouteVocabulary.routeStatus(route.status), small = true) }
@@ -411,6 +409,9 @@ private fun SharedRouteAgendaCard(
         )
     }
 }
+
+private fun SharedRouteAssignment.resultCount(): Int =
+    stops.count { it.status.lowercase(Locale.ROOT) in setOf("visited", "not_visited") }
 
 private const val NEXT_STOPS_PREVIEW = 3
 

@@ -190,7 +190,7 @@ internal fun SettingsContent(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Apaga rotas, clientes e atendimentos guardados só neste celular.",
+                    text = "Apaga rotas planejadas e clientes salvos. As visitas e as fotos continuam guardadas.",
                     style = MinumTextStyles.Help,
                     color = MinumColors.TextSecondary
                 )
@@ -267,8 +267,9 @@ private fun ServerForm(
     server: ServerConfig,
     onSave: (sellerName: String, address: String, accessToken: String) -> Unit
 ) {
-    var sellerName by remember(server) { mutableStateOf(server.sellerName) }
-    var address by remember(server) { mutableStateOf(server.baseUrl) }
+    var sellerName by rememberSaveable(server) { mutableStateOf(server.sellerName) }
+    var address by rememberSaveable(server) { mutableStateOf(server.baseUrl) }
+    // Sem rememberSaveable de proposito: o codigo de acesso nao vai para o estado salvo da tela.
     var accessToken by remember(server) { mutableStateOf(server.accessToken) }
 
     ServerField(
@@ -339,7 +340,7 @@ private fun OutboxStatusSummary(outbox: OutboxSummary, isConfigured: Boolean, on
             if (outbox.pending > 0) add("Na fila: ${outbox.pending}.")
             if (outbox.rejected > 0) add("Recusadas: ${outbox.rejected}.")
             if (outbox.unlinked > 0) add("Sem vínculo com o Odoo: ${outbox.unlinked}.")
-            outbox.lastError?.let { add("Último problema: $it.") }
+            outbox.lastError?.let { add("Último problema: ${it.trimEnd('.')}.") }
         }.joinToString(" ")
     )
     if (isConfigured && outbox.pending + outbox.rejected > 0) {

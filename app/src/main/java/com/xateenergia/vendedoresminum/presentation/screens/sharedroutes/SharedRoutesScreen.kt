@@ -153,11 +153,10 @@ private fun SharedRouteCard(route: SharedRouteAssignment, onStart: () -> Unit) {
         }
 
         val metrics = buildList {
-            add("Clientes" to MinumFormat.integer(route.stops.size))
             route.estimatedDurationSeconds?.let { add("Tempo estimado" to MinumFormat.duration(it)) }
             route.estimatedDistanceMeters?.let { add("Distância estimada" to MinumFormat.distance(it)) }
         }
-        MinumMetricsGrid(items = metrics)
+        if (metrics.isNotEmpty()) MinumMetricsGrid(items = metrics)
 
         route.notes?.takeIf { it.isNotBlank() }?.let { notes ->
             MinumCallout(tone = MinumCalloutTone.Info, title = "Orientações", text = notes)

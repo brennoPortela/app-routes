@@ -21,6 +21,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -45,6 +47,9 @@ val LocalMinumInlineSheets = staticCompositionLocalOf { false }
 /**
  * Adaptacao do `.mn-drawer` do backoffice para o celular: folha inferior com
  * cabecalho (rotulo, titulo, subtitulo, status e fechar) e corpo rolavel.
+ *
+ * A folha abre em outra janela, por cima da tela: um aviso mostrado na tela
+ * ficaria escondido. Com [snackbarHostState], o aviso aparece dentro da folha.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +61,7 @@ fun MinumBottomSheet(
     subtitle: String? = null,
     skipPartiallyExpanded: Boolean = true,
     headerTrailing: (@Composable RowScope.() -> Unit)? = null,
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (LocalMinumInlineSheets.current) {
@@ -89,7 +95,17 @@ fun MinumBottomSheet(
         scrimColor = MinumColors.Scrim,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MinumColors.InputBorder) }
     ) {
-        MinumSheetBody(title, eyebrow, subtitle, onDismiss, headerTrailing, content)
+        Box {
+            MinumSheetBody(title, eyebrow, subtitle, onDismiss, headerTrailing, content)
+            snackbarHostState?.let { host ->
+                SnackbarHost(
+                    hostState = host,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                )
+            }
+        }
     }
 }
 

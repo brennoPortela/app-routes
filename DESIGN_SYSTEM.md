@@ -105,3 +105,13 @@ Use sempre `RouteVocabulary` para esses textos, nunca strings soltas na tela.
 
 Ícones Material: 20 dp em controles, 24 dp na navegação e 32 dp em estados. Transições
 entre 120 e 240 ms, respeitando a redução de movimento do sistema.
+
+## Regras de uso (revisão heurística de 12/2026)
+
+- **Aviso visível:** com uma gaveta aberta, o aviso aparece dentro dela (`MinumBottomSheet(snackbarHostState = ...)`). Na tela, ficaria atrás do véu.
+- **Sempre há saída:** GPS ruim ou endereço errado não impedem abrir a ficha de uma parada. A distância é mostrada, não bloqueia.
+- **O botão diz o que faz:** "Pular" quando a parada não tem desfecho, "Próxima" quando tem; "Salvar e iniciar navegação" quando faz as duas coisas.
+- **Uma ação principal por painel** (`Primary`); as demais usam `Outline` ou `Secondary`.
+- **Erro em português e com o próximo passo.** O texto técnico da exceção vai para o log, nunca para a tela.
+- **Apagar pede confirmação** (foto, dados do aparelho) e o texto diz o que fica guardado.
+- **Contagens** usam `MinumFormat.count` ("1 parada", "3 paradas").

@@ -2,6 +2,7 @@ package com.xateenergia.vendedoresminum.presentation.screens.visit
 
 import android.annotation.SuppressLint
 import android.location.Location
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -24,6 +25,7 @@ import com.xateenergia.vendedoresminum.shared.visit.StopEvent
 import com.xateenergia.vendedoresminum.shared.visit.StopPhase
 import com.xateenergia.vendedoresminum.shared.visit.StopReason
 import com.xateenergia.vendedoresminum.shared.visit.StopTransition
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
 import com.xateenergia.vendedoresminum.utils.PhotoCompressor
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -142,7 +144,7 @@ class VisitPlanningViewModel @Inject constructor(
             showMessage("Informe latitude entre -90 e 90 e longitude entre -180 e 180.")
             return
         }
-        setOrigin(Coordinate(latitude, longitude), "Prospecto manual")
+        setOrigin(Coordinate(latitude, longitude), "Coordenadas digitadas")
     }
 
     fun selectCustomerAsOrigin(customer: Customer) {
@@ -161,17 +163,20 @@ class VisitPlanningViewModel @Inject constructor(
             runCatching {
                 fusedLocationProviderClient.lastLocation.await()
             }.onSuccess { location ->
-                if (location == null) {
-                    _state.update { it.copy(isLocating = false, message = "Localização atual indisponível.") }
+                val here = location?.let { Coordinate(it.latitude, it.longitude) } ?: _state.value.currentLocation
+                if (here == null) {
+                    _state.update {
+                        it.copy(isLocating = false, message = "Ainda não achamos sua posição. Confira se o GPS está ligado e tente de novo.")
+                    }
                 } else {
                     _state.update { it.copy(isLocating = false) }
-                    setOrigin(Coordinate(location.latitude, location.longitude), "Localização atual")
+                    setOrigin(here, "Localização atual")
                 }
             }.onFailure { throwable ->
                 _state.update {
                     it.copy(
                         isLocating = false,
-                        message = throwable.message ?: "Não foi possível obter sua localização."
+                        message = throwable.userMessage("Não foi possível obter sua localização.")
                     )
                 }
             }
@@ -249,6 +254,11 @@ class VisitPlanningViewModel @Inject constructor(
         }
     }
 
+    /** O vendedor negou a permissao: diz o que deixa de funcionar e como liberar. */
+    fun onLocationPermissionDenied() {
+        showMessage("Sem a localização não dá para fazer check-in. Libere em Ajustes do celular > Apps > Permissões.")
+    }
+
     @SuppressLint("MissingPermission")
     fun startLocationTracking() {
         if (locationCallback != null) return
@@ -269,7 +279,7 @@ class VisitPlanningViewModel @Inject constructor(
             fusedLocationProviderClient.requestLocationUpdates(request, callback, null)
         } catch (_: SecurityException) {
             locationCallback = null
-            showMessage("Permita a localizacao para iniciar a navegacao da rota.")
+            showMessage("Permita a localização para iniciar a navegação da rota.")
             return
         }
         viewModelScope.launch {
@@ -287,12 +297,12 @@ class VisitPlanningViewModel @Inject constructor(
     fun saveRoute() {
         val current = _state.value
         if (current.activeSharedRouteId != null) {
-            showMessage("Esta rota foi atribuida pelo administrador e nao precisa ser salva novamente.")
+            showMessage("Esta rota foi atribuída pelo administrador e não precisa ser salva novamente.")
             return
         }
         val origin = current.origin
         if (origin == null) {
-            showMessage("Defina o prospecto principal antes de salvar.")
+            showMessage("Defina o ponto de partida antes de salvar.")
             return
         }
         val orderedStops = current.optimizedStops.ifEmpty {
@@ -307,7 +317,7 @@ class VisitPlanningViewModel @Inject constructor(
             _state.update { it.copy(isSaving = true, message = null) }
             try {
                 val routeId = savePlannedRouteUseCase(
-                    name = "Rota ${System.currentTimeMillis()}",
+                    name = "Rota de ${MinumFormat.dateTime(System.currentTimeMillis())}",
                     mainCustomerName = current.originLabel,
                     origin = origin,
                     radiusKm = current.radiusKm,
@@ -330,7 +340,7 @@ class VisitPlanningViewModel @Inject constructor(
                         attendanceHistoryByCustomer = emptyMap(),
                         savedFeedbackCustomerId = null,
                         isSaving = false,
-                        message = "Rota salva com ${orderedStops.size} paradas. Navegacao iniciada no app."
+                        message = "Rota salva com ${MinumFormat.count(orderedStops.size, "parada", "paradas")}."
                     ).startNavigationMode(orderedStops)
                 }
                 markNavigationStarted()
@@ -338,7 +348,7 @@ class VisitPlanningViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isSaving = false,
-                        message = throwable.message ?: "Falha ao salvar rota."
+                        message = throwable.userMessage("Falha ao salvar rota.")
                     )
                 }
             }
@@ -365,7 +375,7 @@ class VisitPlanningViewModel @Inject constructor(
                         _state.update {
                             it.copy(
                                 isRouteLoading = false,
-                                message = "Esta rota compartilhada nao esta mais disponivel."
+                                message = "Esta rota compartilhada não está mais disponível."
                             )
                         }
                         return@onSuccess
@@ -424,14 +434,14 @@ class VisitPlanningViewModel @Inject constructor(
                     if (_state.value.currentLocation != null) {
                         startNavigation()
                     } else {
-                        showMessage("Rota compartilhada carregada. Aguardando sua localizacao para iniciar a navegacao.")
+                        showMessage("Rota compartilhada carregada. Aguardando sua localização para iniciar a navegação.")
                     }
                 }
                 .onFailure { throwable ->
                     _state.update {
                         it.copy(
                             isRouteLoading = false,
-                            message = throwable.message ?: "Nao foi possivel carregar a rota compartilhada."
+                            message = throwable.userMessage("Não foi possível carregar a rota compartilhada.")
                         )
                     }
                 }
@@ -489,7 +499,7 @@ class VisitPlanningViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isSearching = false,
-                        message = throwable.message ?: "Falha ao calcular clientes próximos."
+                        message = throwable.userMessage("Falha ao calcular clientes próximos.")
                     )
                 }
             }
@@ -569,8 +579,8 @@ class VisitPlanningViewModel @Inject constructor(
                     isNavigationActive = false,
                     navigationWaypoints = emptyList(),
                     isRouteLoading = false,
-                    message = "O ${directionsRepository.providerName} calcula ate ${directionsRepository.maxCoordinates} pontos por rota. " +
-                        "Selecione no maximo ${directionsRepository.maxCoordinates - 1} clientes."
+                    message = "O ${directionsRepository.providerName} calcula até ${directionsRepository.maxCoordinates} pontos por rota. " +
+                        "Selecione no máximo ${directionsRepository.maxCoordinates - 1} clientes."
                 )
             }
             return
@@ -625,10 +635,9 @@ class VisitPlanningViewModel @Inject constructor(
                         roadRouteDistanceMeters = null,
                         roadRouteDurationSeconds = null,
                         routeInstructions = emptyList(),
-                        isNavigationActive = false,
-                        navigationWaypoints = emptyList(),
+                        // O tracado e so desenho: a falha nao tira o vendedor da navegacao.
                         isRouteLoading = false,
-                        message = throwable.message ?: "Não foi possível calcular a rota pelas ruas."
+                        message = throwable.userMessage("Não foi possível calcular a rota pelas ruas.")
                     )
                 }
             }
@@ -643,15 +652,15 @@ class VisitPlanningViewModel @Inject constructor(
             return
         }
         if (current.activeSharedRouteId != null && current.currentLocation == null) {
-            showMessage("Aguardando sua localizacao para iniciar a rota compartilhada.")
+            showMessage("Aguardando sua localização para iniciar a rota compartilhada.")
             return
         }
         if (current.pendingStops().isEmpty()) {
-            showMessage("Todas as paradas desta rota ja foram concluídas.")
+            showMessage("Todas as paradas desta rota já foram concluídas.")
             return
         }
         startLocationTracking()
-        _state.update { it.copy(shouldAutoStartSharedRoute = false).startNavigationMode() }
+        _state.update { it.copy(shouldAutoStartSharedRoute = false, message = null).startNavigationMode() }
         markNavigationStarted()
     }
 
@@ -672,7 +681,7 @@ class VisitPlanningViewModel @Inject constructor(
         val currentTargetId = current.navigationTargetCustomerId
         val nextStop = current.nextAutomaticStop(afterCustomerId = currentTargetId)
         if (nextStop == null) {
-            showMessage("Nao ha outra parada nova. Use Ver pendencias para escolher um retorno.")
+            showMessage("Não há outra parada nova. Use Pendências para escolher um retorno.")
             return
         }
 
@@ -694,7 +703,7 @@ class VisitPlanningViewModel @Inject constructor(
     fun showPendingStops() {
         val current = _state.value
         if (current.pendingStops().isEmpty()) {
-            showMessage("Nao ha pendencias nesta rota.")
+            showMessage("Não há pendências nesta rota.")
             return
         }
         _state.update { it.copy(showPendingStopsSheet = true) }
@@ -715,7 +724,7 @@ class VisitPlanningViewModel @Inject constructor(
         }
         val target = current.optimizedStops.firstOrNull { it.customer.id == customerId } ?: return
         if (current.stopVisitStatuses[customerId] == "visited") {
-            showMessage("Esta parada ja foi concluida.")
+            showMessage("Esta parada já foi concluída.")
             return
         }
 
@@ -771,7 +780,7 @@ class VisitPlanningViewModel @Inject constructor(
     fun finishNavigationAsNotCompleted(reason: String) {
         val normalizedReason = reason.trim()
         if (normalizedReason.isBlank()) {
-            showMessage("Informe o motivo para encerrar a rota como nao realizada.")
+            showMessage("Informe o motivo para encerrar a rota como não realizada.")
             return
         }
         finishNavigationWithStatus(isCompleted = false, reason = normalizedReason)
@@ -782,7 +791,7 @@ class VisitPlanningViewModel @Inject constructor(
         val localRouteId = current.activeRouteId
         val sharedRouteId = current.activeSharedRouteId
         if (localRouteId == null && sharedRouteId == null) {
-            showMessage("Nao foi possivel identificar a rota em andamento.")
+            showMessage("Não foi possível identificar a rota em andamento.")
             return
         }
 
@@ -823,14 +832,14 @@ class VisitPlanningViewModel @Inject constructor(
                         sharedRouteStatus = if (isCompleted) "completed" else "not_completed",
                         isFinishingNavigation = false,
                         shouldNavigateToHistory = true,
-                        message = if (isCompleted) "Rota realizada e salva no historico." else "Rota salva como nao realizada."
+                        message = if (isCompleted) "Rota realizada e salva no histórico." else "Rota salva como não realizada."
                     )
                 }
             }.onFailure { throwable ->
                 _state.update {
                     it.copy(
                         isFinishingNavigation = false,
-                        message = throwable.message ?: "Nao foi possivel encerrar a rota. Tente novamente."
+                        message = throwable.userMessage("Não foi possível encerrar a rota. Tente novamente.")
                     )
                 }
             }
@@ -845,7 +854,7 @@ class VisitPlanningViewModel @Inject constructor(
     fun openAttendance(customer: Customer) {
         val current = _state.value
         if (!current.isNavigationActive) {
-            showMessage("Inicie a navegacao para registrar um atendimento.")
+            showMessage("Inicie a navegação para registrar um atendimento.")
             return
         }
         loadAttendanceExtras(current.activeAttendance?.let { active ->
@@ -915,11 +924,11 @@ class VisitPlanningViewModel @Inject constructor(
         val stopId = current.telemetryStopId(customer)
         val location = current.currentLocation
         if (routeId == null || stopId == null) {
-            showMessage("Nao foi possivel identificar a parada desta rota.")
+            showMessage("Não foi possível identificar a parada desta rota.")
             return
         }
         if (location == null) {
-            showMessage("Aguardando sua localizacao. Ative o GPS e tente novamente.")
+            showMessage("Aguardando sua localização. Ative o GPS e tente novamente.")
             return
         }
 
@@ -976,7 +985,7 @@ class VisitPlanningViewModel @Inject constructor(
         val active = current.activeAttendance
         val location = current.currentLocation
         if (active == null) {
-            showMessage("Nenhum atendimento esta em andamento.")
+            showMessage("Nenhum atendimento está em andamento.")
             return
         }
         if (active.status == VisitAttendanceStatus.AWAITING_FEEDBACK) {
@@ -984,7 +993,7 @@ class VisitPlanningViewModel @Inject constructor(
             return
         }
         if (location == null) {
-            showMessage("Aguardando sua localizacao. Ative o GPS antes do checkout.")
+            showMessage("Aguardando sua localização. Ative o GPS antes do check-out.")
             return
         }
 
@@ -1001,7 +1010,7 @@ class VisitPlanningViewModel @Inject constructor(
             updatedAt = now
         )
         val customer = current.customerForAttendance(active.customerId) ?: run {
-            showMessage("Nao foi possivel localizar os dados do cliente para o checkout.")
+            showMessage("Não foi possível localizar os dados do cliente para o check-out.")
             return
         }
 
@@ -1040,14 +1049,14 @@ class VisitPlanningViewModel @Inject constructor(
 
         when {
             active == null || active.customerId != customer.id -> {
-                showMessage("Inicie e finalize o checkout antes de salvar o atendimento.")
+                showMessage("Inicie e finalize o check-out antes de salvar o atendimento.")
             }
             active.status != VisitAttendanceStatus.AWAITING_FEEDBACK -> {
-                showMessage("Faca o checkout antes de informar o resultado da visita.")
+                showMessage("Faça o check-out antes de informar o resultado da visita.")
             }
             feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
-                showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
+                showMessage("Descreva a próxima ação antes de informar uma data de retorno.")
             }
             normalizedNextActionDate != null && !NEXT_ACTION_DATE_REGEX.matches(normalizedNextActionDate) -> {
                 showMessage("Use a data de retorno no formato AAAA-MM-DD.")
@@ -1081,7 +1090,7 @@ class VisitPlanningViewModel @Inject constructor(
                         _state.update {
                             it.copy(
                                 isSavingAttendance = false,
-                                message = throwable.message ?: "Nao foi possivel salvar o atendimento. Tente novamente."
+                                message = throwable.userMessage("Não foi possível salvar o atendimento. Tente novamente.")
                             )
                         }
                     }
@@ -1112,10 +1121,10 @@ class VisitPlanningViewModel @Inject constructor(
             routeId == null && current.activeSharedRouteId == null -> {
                 showMessage("Salve a rota antes de registrar uma visita.")
             }
-            location == null -> showMessage("Aguardando sua localizacao. Ative o GPS e tente novamente.")
+            location == null -> showMessage("Aguardando sua localização. Ative o GPS e tente novamente.")
             feedbackProblem != null -> showMessage(feedbackProblem)
             normalizedNextActionDate != null && normalizedNextAction == null -> {
-                showMessage("Descreva a proxima acao antes de informar uma data de retorno.")
+                showMessage("Descreva a próxima ação antes de informar uma data de retorno.")
             }
             normalizedNextActionDate != null && !NEXT_ACTION_DATE_REGEX.matches(normalizedNextActionDate) -> {
                 showMessage("Use a data de retorno no formato AAAA-MM-DD.")
@@ -1149,7 +1158,7 @@ class VisitPlanningViewModel @Inject constructor(
                         _state.update {
                             it.copy(
                                 isSavingStopFeedback = false,
-                                message = throwable.message ?: "Nao foi possivel salvar o feedback."
+                                message = throwable.userMessage("Não foi possível salvar o feedback.")
                             )
                         }
                     }
@@ -1210,8 +1219,7 @@ class VisitPlanningViewModel @Inject constructor(
                 }
             }.onFailure { throwable ->
                 showMessage(
-                    throwable.message
-                        ?: "A navegacao foi iniciada, mas nao foi possivel atualizar o status da rota agora."
+                    throwable.userMessage("A navegação foi iniciada, mas não foi possível atualizar o status da rota agora.")
                 )
             }
         }
@@ -1506,7 +1514,7 @@ class VisitPlanningViewModel @Inject constructor(
             val stopId = current.telemetryStopId(customer)
             val location = current.currentLocation
             if (routeId == null || stopId == null) {
-                showMessage("Nao foi possivel identificar a parada desta rota.")
+                showMessage("Não foi possível identificar a parada desta rota.")
                 return
             }
             if (location == null) {
@@ -1725,9 +1733,12 @@ private suspend fun com.xateenergia.vendedoresminum.shared.field.FieldVisitRepos
 /** Recusa de uma regra do campo; a mensagem ja esta pronta para o vendedor. */
 private class FieldRuleRejected(message: String) : IllegalStateException(message)
 
-/** So mostra a mensagem do erro quando ela foi escrita para o vendedor. */
-private fun Throwable.userMessage(fallback: String): String =
-    if (this is FieldRuleRejected) message ?: fallback else fallback
+/** So mostra a mensagem do erro quando ela foi escrita para o vendedor; o detalhe tecnico vai para o log. */
+private fun Throwable.userMessage(fallback: String): String {
+    if (this is FieldRuleRejected) return message ?: fallback
+    Log.w("VisitPlanning", fallback, this)
+    return fallback
+}
 
 /** Todas as paradas sem visita concluida, inclusive retornos necessarios. */
 fun VisitUiState.pendingStops(): List<NearbyCustomer> {
@@ -1794,7 +1805,7 @@ private fun VisitAttendance.pendingStepMessage(action: String): String {
     return if (status == VisitAttendanceStatus.AWAITING_FEEDBACK) {
         "Preencha como foi a visita de $customerName antes de $action."
     } else {
-        "Faça o checkout de $customerName antes de $action."
+        "Faça o check-out de $customerName antes de $action."
     }
 }
 private const val MAX_TELEMETRY_ACCURACY_METERS = 75f
@@ -1835,7 +1846,7 @@ data class VisitUiState(
     val sharedStopIds: Map<Long, String> = emptyMap(),
     val shouldAutoStartSharedRoute: Boolean = false,
     val origin: Coordinate? = null,
-    val originLabel: String = "Prospecto principal",
+    val originLabel: String = "Escolha uma opção abaixo",
     val manualLatitude: String = "",
     val manualLongitude: String = "",
     val customerSearchQuery: String = "",
@@ -1892,6 +1903,12 @@ data class VisitUiState(
 /** A parada em navegacao ja tem desfecho (visita ou ausencia)? Entao "Proxima" nao pede motivo. */
 fun VisitUiState.currentTargetHasOutcome(): Boolean =
     navigationTargetCustomerId?.let { stopVisitStatuses[it] != null } ?: true
+
+/** Cliente com check-in aberto: a ficha dele precisa ser alcancavel de qualquer lugar da navegacao. */
+fun VisitUiState.openAttendanceCustomer(): Customer? =
+    activeAttendance?.takeIf { it.isOpen }?.let { open ->
+        optimizedStops.firstOrNull { it.customer.id == open.customerId }?.customer
+    }
 
 /** Apenas uma visita concluida conta para encerrar a rota como realizada. */
 fun VisitUiState.completedStopCount(): Int {

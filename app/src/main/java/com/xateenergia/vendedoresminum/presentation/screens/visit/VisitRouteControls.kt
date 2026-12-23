@@ -13,7 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,8 +95,8 @@ internal fun SkipStopSheet(
     onPause: () -> Unit,
     initialReason: StopReason? = null
 ) {
-    var reason by remember { mutableStateOf(initialReason) }
-    var note by remember { mutableStateOf("") }
+    var reason by rememberSaveable { mutableStateOf(initialReason) }
+    var note by rememberSaveable { mutableStateOf("") }
     val problem = reason?.problemWith(note)
 
     MinumBottomSheet(
@@ -125,15 +125,10 @@ internal fun SkipStopSheet(
             shape = RoundedCornerShape(MinumRadii.Control),
             colors = MinumTextFieldDefaults.colors()
         )
-        Text(
-            text = when {
-                reason == null -> "Escolha um motivo"
-                problem != null -> problem
-                else -> "Tudo certo para pular."
-            },
-            style = MinumTextStyles.Help,
-            color = MinumColors.TextSecondary
-        )
+        // So aparece quando falta algo para liberar o botao.
+        (if (reason == null) "Escolha um motivo" else problem)?.let { missing ->
+            Text(text = missing, style = MinumTextStyles.Help, color = MinumColors.TextSecondary)
+        }
         MinumButton(
             text = "Pular parada",
             onClick = { reason?.let { onSkip(it, note.trim().takeIf(String::isNotEmpty)) } },

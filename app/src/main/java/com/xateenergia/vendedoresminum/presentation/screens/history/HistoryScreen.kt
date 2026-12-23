@@ -60,6 +60,7 @@ import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import com.xateenergia.vendedoresminum.presentation.theme.MinumValueTone
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
 import com.xateenergia.vendedoresminum.presentation.vocabulary.RouteVocabulary
 import com.xateenergia.vendedoresminum.presentation.vocabulary.StatusLabel
 import com.xateenergia.vendedoresminum.utils.Formatters
@@ -106,7 +107,7 @@ internal fun HistoryContent(
         if (state.routes.isEmpty()) {
             EmptyState(
                 title = "Nenhuma rota planejada",
-                message = "Salve uma rota na tela de visita para vê-la aqui.",
+                message = "As rotas que você criar em Planejar nova visita aparecem aqui.",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -159,7 +160,7 @@ internal fun HistoryContent(
                             }
                         }
                         Text(
-                            text = "Exibindo ${visibleRoutes.size} de ${state.routes.size} rotas",
+                            text = "Exibindo ${visibleRoutes.size} de ${MinumFormat.count(state.routes.size, "rota", "rotas")}",
                             style = MinumTextStyles.Help,
                             modifier = Modifier.padding(horizontal = MinumSpacing.ScreenHorizontal)
                         )
@@ -291,7 +292,7 @@ private fun HistoryRouteCard(
             MinumStatusPill(status)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
-            MinumChip(text = "${route.stopCount} paradas")
+            MinumChip(text = MinumFormat.count(route.stopCount, "parada", "paradas"))
             MinumChip(text = "raio ${route.radiusKm.toInt()} km")
             if (stops.isNotEmpty()) {
                 MinumChip(text = "${stops.count { it.hasOutcome() }}/${stops.size} com resultado")
@@ -320,7 +321,7 @@ private fun RouteDetailSheet(
     MinumBottomSheet(
         eyebrow = "Rota",
         title = route.name,
-        subtitle = "${route.stopCount} paradas · criada em ${Formatters.dateTime(route.createdAt)}",
+        subtitle = "${MinumFormat.count(route.stopCount, "parada", "paradas")} · criada em ${Formatters.dateTime(route.createdAt)}",
         onDismiss = onDismiss,
         headerTrailing = { MinumStatusPill(status) }
     ) {
@@ -349,7 +350,7 @@ private fun RouteDetailSheet(
         MinumDetailSection(title = "Resumo da execução") {
             MinumMetricsGrid(
                 items = listOf(
-                    "Prospecto principal" to (route.mainCustomerName ?: MinumMissingValue),
+                    "Ponto de partida" to (route.mainCustomerName ?: MinumMissingValue),
                     "Paradas com resultado" to if (stops.isEmpty()) MinumMissingValue else "${stops.count { it.hasOutcome() }}/${stops.size}",
                     "Visitas concluídas" to if (stops.isEmpty()) MinumMissingValue else "$visited/${stops.size}",
                     "Criada em" to Formatters.dateTime(route.createdAt)

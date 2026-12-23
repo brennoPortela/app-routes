@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.produceState
@@ -130,6 +132,7 @@ fun VisitAttendanceSheet(
     onRemovePhoto: (String) -> Unit = {},
     onCompleteVisit: (VisitCompletion) -> Unit = {},
     onMarkAbsent: (StopReason, String?) -> Unit = { _, _ -> },
+    snackbarHostState: SnackbarHostState? = null,
     @Suppress("UNUSED_PARAMETER") onCheckout: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onSaveOutcome: (Boolean, String, String?, String?, String, String) -> Unit =
         { _, _, _, _, _, _ -> }
@@ -144,7 +147,8 @@ fun VisitAttendanceSheet(
             onDismiss = onDismiss,
             onStartCheckIn = onStartCheckIn,
             onCall = onCall,
-            onMarkAbsent = onMarkAbsent
+            onMarkAbsent = onMarkAbsent,
+            snackbarHostState = snackbarHostState
         )
         // Check-out e feedback ficam na mesma ficha: nao ha mais um segundo passo.
         AttendancePanelMode.IN_PROGRESS,
@@ -161,7 +165,8 @@ fun VisitAttendanceSheet(
                 onPhotoCaptured = onPhotoCaptured,
                 onRemovePhoto = onRemovePhoto,
                 onCompleteVisit = onCompleteVisit,
-                onMarkAbsent = onMarkAbsent
+                onMarkAbsent = onMarkAbsent,
+                snackbarHostState = snackbarHostState
             )
         }
         AttendancePanelMode.RETURN_LIST -> ReturnListSheet(
@@ -169,7 +174,8 @@ fun VisitAttendanceSheet(
             attendances = attendances,
             onDismiss = onDismiss,
             onNewCheckIn = onNewCheckIn,
-            onCall = onCall
+            onCall = onCall,
+            snackbarHostState = snackbarHostState
         )
     }
 }
@@ -183,17 +189,19 @@ private fun PreCheckInSheet(
     onDismiss: () -> Unit,
     onStartCheckIn: () -> Unit,
     onCall: () -> Unit,
-    onMarkAbsent: (StopReason, String?) -> Unit
+    onMarkAbsent: (StopReason, String?) -> Unit,
+    snackbarHostState: SnackbarHostState?
 ) {
-    var showAbsence by remember(customer.id) { mutableStateOf(false) }
+    var showAbsence by rememberSaveable(customer.id) { mutableStateOf(false) }
     val todayCount = attendances.count { isToday(it.checkInAt) }
     val distance = currentLocation?.let { GeoUtils.haversineDistanceMeters(it, customer.coordinate) }
 
     MinumBottomSheet(
-        eyebrow = "Atendimento ao cliente",
+        eyebrow = if (showAbsence) "Visita não realizada" else "Atendimento ao cliente",
         title = customer.name,
         subtitle = companyOf(customer),
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        snackbarHostState = snackbarHostState
     ) {
         if (showAbsence) {
             AbsencePanel(isSaving = isSaving, onCancel = { showAbsence = false }, onConfirm = onMarkAbsent)
@@ -250,7 +258,8 @@ private fun VisitSessionSheet(
     onPhotoCaptured: (String) -> Unit,
     onRemovePhoto: (String) -> Unit,
     onCompleteVisit: (VisitCompletion) -> Unit,
-    onMarkAbsent: (StopReason, String?) -> Unit
+    onMarkAbsent: (StopReason, String?) -> Unit,
+    snackbarHostState: SnackbarHostState?
 ) {
     // rememberSaveable: girar a tela ou o sistema recriar a Activity nao apaga o que foi digitado.
     var feedback by rememberSaveable(attendance.id) { mutableStateOf(draftFeedback) }
@@ -305,7 +314,8 @@ private fun VisitSessionSheet(
         title = customer.name,
         subtitle = companyOf(customer),
         onDismiss = onDismiss,
-        headerTrailing = { MinumStatusPill(RouteVocabulary.InVisit, small = true) }
+        headerTrailing = { MinumStatusPill(RouteVocabulary.InVisit, small = true) },
+        snackbarHostState = snackbarHostState
     ) {
         if (showAbsence) {
             AbsencePanel(
@@ -571,8 +581,9 @@ internal fun AbsencePanel(
     onConfirm: (StopReason, String?) -> Unit,
     initialReason: StopReason? = null
 ) {
-    var reason by remember { mutableStateOf(initialReason) }
-    var note by remember { mutableStateOf("") }
+    // rememberSaveable: girar a tela nao apaga o motivo ja escrito.
+    var reason by rememberSaveable { mutableStateOf(initialReason) }
+    var note by rememberSaveable { mutableStateOf("") }
     val problem = reason?.problemWith(note)
 
     Text("Por que não foi possível atender?", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
@@ -625,13 +636,35 @@ private fun PhotoStrip(
     onRemove: (String) -> Unit,
     cameraUnavailable: Boolean
 ) {
+    var photoToRemove by rememberSaveable { mutableStateOf<String?>(null) }
+    photoToRemove?.let { photoId ->
+        AlertDialog(
+            onDismissRequest = { photoToRemove = null },
+            containerColor = MinumColors.Surface,
+            title = { Text("Remover esta foto?", style = MinumTextStyles.SheetTitle) },
+            text = {
+                Text("Ela será apagada do aparelho.", style = MinumTextStyles.Callout, color = MinumColors.Text)
+            },
+            confirmButton = {
+                MinumButton(
+                    text = "Remover",
+                    variant = MinumButtonVariant.Danger,
+                    onClick = {
+                        photoToRemove = null
+                        onRemove(photoId)
+                    }
+                )
+            },
+            dismissButton = { MinumTextButton(text = "Cancelar", onClick = { photoToRemove = null }) }
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MinumSpacing.Xs)) {
         Text("Fotos (opcional, até $MAX_VISIT_PHOTOS)", style = MinumTextStyles.FieldLabel, color = MinumColors.Text)
         Row(horizontalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)) {
             photos.forEach { photo ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     PhotoThumbnail(photo.filePath)
-                    MinumTextButton(text = "Remover", onClick = { onRemove(photo.id) })
+                    MinumTextButton(text = "Remover", onClick = { photoToRemove = photo.id }, enabled = enabled)
                 }
             }
         }
@@ -743,13 +776,15 @@ private fun ReturnListSheet(
     attendances: List<VisitAttendance>,
     onDismiss: () -> Unit,
     onNewCheckIn: () -> Unit,
-    onCall: () -> Unit
+    onCall: () -> Unit,
+    snackbarHostState: SnackbarHostState?
 ) {
     MinumBottomSheet(
         eyebrow = "Histórico de atendimentos",
         title = customer.name,
         subtitle = companyOf(customer),
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        snackbarHostState = snackbarHostState
     ) {
         if (attendances.isEmpty()) {
             MinumCallout(

@@ -38,7 +38,7 @@ class MyDayViewModel @Inject constructor(
                 MyDayUiState(
                     today = LocalDate.now().toString(),
                     isLoading = false,
-                    error = "Nao foi possivel atualizar sua agenda agora. Verifique a conexao e tente novamente."
+                    error = "Não foi possível atualizar sua agenda agora. Verifique a conexão e tente novamente."
                 )
             )
         }

@@ -27,6 +27,10 @@ object MinumFormat {
 
     fun integer(value: Number): String = NumberFormat.getIntegerInstance(PtBr).format(value)
 
+    /** "1 parada", "3 paradas". */
+    fun count(value: Int, singular: String, plural: String): String =
+        "${integer(value)} ${if (value == 1) singular else plural}"
+
     fun decimal(value: Double, fractionDigits: Int = 1): String =
         NumberFormat.getNumberInstance(PtBr).apply {
             minimumFractionDigits = fractionDigits

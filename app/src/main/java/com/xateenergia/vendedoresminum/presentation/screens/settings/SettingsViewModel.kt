@@ -1,6 +1,7 @@
 package com.xateenergia.vendedoresminum.presentation.screens.settings
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xateenergia.vendedoresminum.data.repository.CustomerRepository
@@ -101,10 +102,11 @@ class SettingsViewModel @Inject constructor(
             }.onSuccess {
                 transient.update { it.copy(isClearing = false, message = "Rotas planejadas e clientes apagados. As visitas do campo continuam guardadas.") }
             }.onFailure { throwable ->
+                Log.w("Settings", "Falha ao apagar os dados locais", throwable)
                 transient.update {
                     it.copy(
                         isClearing = false,
-                        message = throwable.message ?: "Falha ao limpar dados."
+                        message = "Não foi possível apagar os dados. Tente novamente."
                     )
                 }
             }

@@ -36,6 +36,7 @@ import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTone
 import com.xateenergia.vendedoresminum.presentation.theme.MinumValueTone
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
 
 /**
  * Inicio do aplicativo. A agenda operacional fica em Meu dia, enquanto esta
@@ -113,7 +114,7 @@ internal fun HomeContent(
                 )
                 MinumKpiCard(
                     label = "Na sua carteira",
-                    value = state.customerCount.toString(),
+                    value = MinumFormat.integer(state.customerCount),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -164,12 +165,12 @@ private fun HomeAgendaCard(
                 "Sua agenda de campo"
             },
             help = if (stopCount > 0) {
-                "$stopCount clientes para acompanhar, com retornos e metas do dia."
+                "${MinumFormat.count(stopCount, "cliente", "clientes")} para acompanhar, com retornos e metas do dia."
             } else {
                 "Veja rotas atribuídas, retornos marcados e seus acessos rápidos."
             },
             trailing = if (routeCount > 0) {
-                { MinumPill(text = "$routeCount ativas", tone = MinumTone.Mint, small = true) }
+                { MinumPill(text = MinumFormat.count(routeCount, "ativa", "ativas"), tone = MinumTone.Mint, small = true) }
             } else {
                 null
             }

@@ -30,6 +30,7 @@ import com.xateenergia.vendedoresminum.presentation.theme.MinumCalloutTone
 import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import com.xateenergia.vendedoresminum.presentation.theme.MinumTone
+import com.xateenergia.vendedoresminum.presentation.vocabulary.MinumFormat
 
 @Composable
 fun CustomerListScreen(
@@ -83,13 +84,13 @@ internal fun CustomerListContent(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    label = { Text("Buscar por cliente, cidade ou endereço") },
+                    label = { Text("Buscar cliente, cidade ou endereço") },
                     colors = MinumTextFieldDefaults.colors()
                 )
                 if (state.isSyncing) {
                     MinumBusyBar(modifier = Modifier.fillMaxWidth())
                 }
-                Text(text = "${state.customers.size} clientes encontrados", style = MinumTextStyles.Help)
+                Text(text = MinumFormat.count(state.customers.size, "cliente encontrado", "clientes encontrados"), style = MinumTextStyles.Help)
                 state.syncMessage?.let { message ->
                     MinumCallout(tone = MinumCalloutTone.Danger, text = message)
                 }
@@ -98,7 +99,13 @@ internal fun CustomerListContent(
             if (state.customers.isEmpty()) {
                 EmptyState(
                     title = "Nenhum cliente encontrado",
-                    message = "Carregue uma rota ou ajuste sua busca.",
+                    message = if (state.query.isBlank()) {
+                        "Os clientes aparecem aqui quando uma rota for carregada."
+                    } else {
+                        "Nada corresponde a \"${state.query}\". Confira a escrita ou limpe a busca."
+                    },
+                    actionLabel = if (state.query.isBlank()) null else "Limpar busca",
+                    onAction = { onQueryChange("") },
                     modifier = Modifier.weight(1f)
                 )
             } else {

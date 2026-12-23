@@ -35,7 +35,7 @@ Teste no celular, na rua. Marque cada item. Se algo der errado, anote **o númer
 ## Ausência, pular e pausar
 
 - [ ] 14. **Cliente ausente / não atendido** sem motivo: o app não deixa salvar. "Outro" exige texto.
-- [ ] 15. **Próxima** numa parada sem atendimento pede o motivo para **Pular parada**.
+- [ ] 15. **Pular** (no lugar de "Próxima" enquanto a parada não tem atendimento) pede o motivo.
 - [ ] 16. Volte numa parada pulada pela gaveta **Pendências**: o check-in funciona e a visita entra na fila.
 - [ ] 17. Volte num cliente marcado como **ausente** (aparece como "Retorno necessário"): **Novo check-in** abre uma nova tentativa, sem as fotos da ausência. No check-out, a fila fica com dois envios, a ausência e a visita.
 - [ ] 18. Durante um check-in, não dá para pausar a rota.
