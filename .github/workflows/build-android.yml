@@ -3,6 +3,7 @@ name: Build Android (testes e APK de debug)
 # Confere, em todo push e PR:
 #  - testes do :shared (regras do campo, fila de envio, importacao de rota);
 #  - testes do :app e capturas de tela (360 e 411 dp) comparadas com as aprovadas;
+#  - testes do :backend (envio ao Odoo com HTTP simulado, nada sai do CI);
 #  - Android Lint (erro novo derruba o build);
 #  - APK de debug e build de release;
 #  - esquema dos bancos (Room) atualizado no Git.
@@ -44,10 +45,10 @@ jobs:
           # Só a main grava o cache; branches leem.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
-      - name: Testes do shared e do app, capturas de tela comparadas
+      - name: Testes do shared, do app e do backend, capturas de tela comparadas
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace :shared:testDebugUnitTest :app:verifyPaparazziDebug
+          ./gradlew --no-daemon --stacktrace :shared:testDebugUnitTest :app:verifyPaparazziDebug :backend:test
 
       - name: Android Lint
         # --refresh-dependencies: o cache pode guardar "nao encontrado" das
@@ -101,6 +102,7 @@ jobs:
           path: |
             app/build/test-results/
             shared/build/test-results/
+            backend/build/test-results/
           if-no-files-found: ignore
 
       - name: Resumo dos testes
