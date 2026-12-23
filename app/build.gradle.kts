@@ -112,9 +112,26 @@ kapt {
     }
 }
 
+// O Robolectric baixaria o jar do Android no meio do teste, e uma falha de rede
+// derrubava o CI. Aqui quem baixa e o Gradle, com cache, e o teste roda sem internet.
+val robolectricAndroid = configurations.create("robolectricAndroid") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val robolectricJars = tasks.register<Sync>("robolectricJars") {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric"))
+}
+
 // O Paparazzi renderiza as telas com o layoutlib dentro do JVM de testes.
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1g"
+    inputs.files(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty(
+        "robolectric.dependency.dir",
+        layout.buildDirectory.dir("robolectric").get().asFile.absolutePath
+    )
     // O relatorio HTML do Paparazzi 2.0 usa uma classe que so existe no Gradle 9.
     // Os resultados continuam em XML (build/test-results).
     reports.html.required.set(false)
@@ -181,4 +198,8 @@ dependencies {
     testImplementation("androidx.work:work-testing:2.11.2")
     testImplementation("androidx.test:core:1.6.1")
     testImplementation("org.robolectric:robolectric:4.16")
+    // Android 14 (sdk = [34] nos testes) na versao que o Robolectric 4.16 procura.
+    // Ao trocar o Robolectric ou o sdk, atualize aqui: a versao esta no
+    // DefaultSdkProvider do Robolectric.
+    robolectricAndroid("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
 }
