@@ -52,9 +52,9 @@ internal fun navigationModeFromConfig(context: Context): NavigationMode =
     NavigationMode.resolve(apiKey = context.getString(R.string.google_maps_api_key))
 
 /**
- * Navegacao sem a chave do Google. Nao abre o mapa nem o Navigation SDK: mostra
- * o aviso, a parada atual com a distancia em linha reta e a ordem da rota.
- * A chegada e conferida pelo GPS (150 m) e muda o
+ * Navegacao sem a chave do Google. Nao abre o mapa nem o Navigation SDK e nao
+ * fala da chave com o vendedor: mostra a parada atual com a distancia em linha
+ * reta e a ordem da rota. O aviso do topo so aparece na chegada. A chegada e conferida pelo GPS (150 m) e muda o
  * aviso, mas nao trava nada: com GPS ruim ou endereco errado o vendedor ainda
  * abre a ficha de qualquer parada, que mostra a distancia medida.
  */
@@ -88,11 +88,7 @@ internal fun NoKeyNavigationExperience(
             statusMessage = "Você chegou a ${target?.name}",
             statusDetail = "Faça o check-in quando estiver com o cliente."
         )
-        target == null && pending.isEmpty() -> NavigationPresentationState(statusMessage = null, statusDetail = null)
-        else -> NavigationPresentationState(
-            statusMessage = NavigationMode.NO_KEY_MESSAGE,
-            statusDetail = "Siga a ordem da rota. As distâncias são em linha reta."
-        )
+        else -> NavigationPresentationState(statusMessage = null, statusDetail = null)
     }
 
     Box(modifier = modifier.background(MinumColors.Page)) {
@@ -103,7 +99,7 @@ internal fun NoKeyNavigationExperience(
             contentPadding = PaddingValues(
                 start = MinumSpacing.ScreenHorizontal,
                 end = MinumSpacing.ScreenHorizontal,
-                top = NoKeyBannerSpace,
+                top = if (presentation.statusMessage != null) NoKeyBannerSpace else MinumSpacing.Lg,
                 bottom = with(density) { bottomPanelPx.toDp() } + MinumSpacing.Lg
             ),
             verticalArrangement = Arrangement.spacedBy(MinumSpacing.Sm)
@@ -176,5 +172,5 @@ internal fun NoKeyNavigationExperience(
     }
 }
 
-/** Espaco do aviso do topo (ate 3 linhas e o detalhe) sobre a lista. */
+/** Espaco do aviso de chegada (ate 3 linhas e o detalhe) sobre a lista. */
 private val NoKeyBannerSpace = 168.dp

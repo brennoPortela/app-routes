@@ -9,12 +9,10 @@ enum class NavigationMode {
     /** Dentro do app, pelo Navigation SDK (precisa da chave do Google). */
     IN_APP,
 
-    /** Sem chave: o app segue funcionando com a ordem da rota e distancia em linha reta. */
+    /** Sem chave: o app segue com a ordem da rota e a distancia em linha reta, sem avisar o vendedor. */
     NO_KEY;
 
     companion object {
-        const val NO_KEY_MESSAGE = "Navegação indisponível: chave do Google não configurada"
-
         /** [apiKey] pode estar vazia: o app abre e segue sem a navegacao guiada. */
         fun resolve(apiKey: String): NavigationMode = if (apiKey.isBlank()) NO_KEY else IN_APP
     }
