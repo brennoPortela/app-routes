@@ -296,14 +296,6 @@ fun VisitMapScreen(
                     onShowPendingStops = viewModel::showPendingStops,
                     onStopMarkerClick = viewModel::openAttendance
                 )
-                NavigationMode.MAPS_APP -> MapsAppNavigationExperience(
-                    state = state,
-                    modifier = Modifier.fillMaxSize(),
-                    onStopNavigation = viewModel::requestNavigationFinish,
-                    onNextStop = onNextStop,
-                    onShowPendingStops = viewModel::showPendingStops,
-                    onStopMarkerClick = viewModel::openAttendance
-                )
                 NavigationMode.NO_KEY -> NoKeyNavigationExperience(
                     state = state,
                     modifier = Modifier.fillMaxSize(),
@@ -1216,7 +1208,6 @@ internal fun NavigationGuidanceOverlay(
     onRetry: () -> Unit,
     onBottomPanelHeightChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    retryLabel: String = "Tentar de novo",
     showMetrics: Boolean = true,
     /** Sem a Routes API: distancia ate a parada, sempre dita "em linha reta". */
     straightLineLabel: String? = null,
@@ -1224,9 +1215,7 @@ internal fun NavigationGuidanceOverlay(
     onCheckIn: (() -> Unit)? = null,
     checkInLabel: String = CHECK_IN_LABEL,
     /** A parada atual ainda nao tem desfecho: seguir em frente e pular, e o botao diz isso. */
-    skipsCurrentStop: Boolean = false,
-    /** Alternativa discreta: abre a parada no app Google Maps. */
-    onOpenInMaps: (() -> Unit)? = null
+    skipsCurrentStop: Boolean = false
 ) {
     val hasActiveDestination = !destinationName.isNullOrBlank()
     val hasAnotherStop = hasActiveDestination && pendingStopCount > 1
@@ -1297,7 +1286,7 @@ internal fun NavigationGuidanceOverlay(
                     // Abaixo do texto, para o aviso caber inteiro em 360 dp.
                     if (presentation.canRetry) {
                         MinumButton(
-                            text = retryLabel,
+                            text = "Tentar de novo",
                             onClick = onRetry,
                             variant = MinumButtonVariant.Secondary,
                             size = MinumButtonSize.Small
@@ -1424,20 +1413,11 @@ internal fun NavigationGuidanceOverlay(
                     )
                 }
 
-                if (!isRouteDone) Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MinumTextButton(
-                        text = "Encerrar navegação",
-                        onClick = onStopNavigation,
-                        danger = true
-                    )
-                    if (onOpenInMaps != null && hasActiveDestination) {
-                        MinumTextButton(text = "Abrir no Google Maps", onClick = onOpenInMaps)
-                    }
-                }
+                if (!isRouteDone) MinumTextButton(
+                    text = "Encerrar navegação",
+                    onClick = onStopNavigation,
+                    danger = true
+                )
             }
         }
     }

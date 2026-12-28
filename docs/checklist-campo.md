@@ -12,9 +12,9 @@ Teste no celular, na rua. Marque cada item. Se algo der errado, anote **o númer
 
 ## Sem chave do Google
 
-- [ ] 1. Abra **Meu dia → Rota de teste**. Aparece "Navegação indisponível: chave do Google não configurada".
+- [ ] 1. Abra **Meu dia → Rota de teste**. Aparece a lista de paradas, sem nenhum aviso sobre chave ou Google.
 - [ ] 2. As paradas seguem a ordem da rota, e as distâncias aparecem "em linha reta".
-- [ ] 3. **Abrir no Google Maps** abre o Maps com o destino certo.
+- [ ] 3. Não há botão para abrir o Google Maps: a rota é feita só pelo app.
 
 ## Chegada e check-in
 

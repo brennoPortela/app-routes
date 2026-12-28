@@ -7,14 +7,9 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.style.TextAlign
-import com.xateenergia.vendedoresminum.presentation.theme.MinumSpacing
-import com.xateenergia.vendedoresminum.presentation.theme.MinumTextStyles
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,7 +51,6 @@ import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
-import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
 import com.xateenergia.vendedoresminum.shared.navigation.DestinationGuard
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -92,20 +86,10 @@ internal fun VisitMap(
     GoogleVisitMap(state, modifier, onMapClick, onMarkerClick)
 }
 
+/** Fundo liso no lugar do mapa, sem texto: a chave nao e assunto do vendedor. */
 @Composable
 private fun MapUnavailable(modifier: Modifier) {
-    Box(
-        modifier = modifier.background(MinumColors.Track),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Mapa indisponível: chave do Google não configurada",
-            style = MinumTextStyles.Help,
-            color = MinumColors.TextSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(MinumSpacing.Xl)
-        )
-    }
+    Box(modifier = modifier.background(MinumColors.Track))
 }
 
 @Composable
@@ -505,19 +489,19 @@ internal fun GoogleNavigationExperience(
             onCheckIn = (openCustomer ?: navigationTarget?.customer?.takeIf { presentation.hasArrived })
                 ?.let { customer -> { currentOnStopMarkerClick(customer) } },
             checkInLabel = if (openCustomer != null) CONTINUE_ATTENDANCE_LABEL else CHECK_IN_LABEL,
-            skipsCurrentStop = !state.currentTargetHasOutcome(),
-            // Plano B discreto, tambem quando a navegacao do app falha.
-            onOpenInMaps = targetCoordinate?.let { point -> { ExternalIntents.navigate(context, point); Unit } }
+            skipsCurrentStop = !state.currentTargetHasOutcome()
         )
     }
 }
 
+// Chave, permissao e cota sao assunto de quem mantem o app: vao para o log, nao para a tela.
+private const val NAV_LOG_TAG = "Navegacao"
+
 private fun navigatorErrorPresentation(errorCode: Int): NavigationPresentationState {
+    Log.w(NAV_LOG_TAG, "Navigation SDK nao abriu: erro $errorCode")
     val (message, detail) = when (errorCode) {
         NavigationApi.ErrorCode.TERMS_NOT_ACCEPTED ->
             "Termos do Google não aceitos" to "Aceite os termos de uso para navegar pelo app."
-        NavigationApi.ErrorCode.NOT_AUTHORIZED ->
-            "Chave do Google sem permissão" to "Confira se a chave tem o Navigation SDK ativado."
         NavigationApi.ErrorCode.LOCATION_PERMISSION_MISSING ->
             "Localização não permitida" to "Permita a localização precisa para navegar."
         NavigationApi.ErrorCode.NETWORK_ERROR ->
@@ -528,12 +512,12 @@ private fun navigatorErrorPresentation(errorCode: Int): NavigationPresentationSt
 }
 
 private fun routeErrorPresentation(status: Navigator.RouteStatus?): NavigationPresentationState {
+    Log.w(NAV_LOG_TAG, "Trajeto nao calculado: $status")
     val detail = when (status) {
         Navigator.RouteStatus.NO_ROUTE_FOUND -> "Nenhum caminho de carro encontrado até esta parada."
         Navigator.RouteStatus.NETWORK_ERROR -> "Confira a conexão e tente novamente."
         Navigator.RouteStatus.LOCATION_DISABLED,
         Navigator.RouteStatus.LOCATION_UNKNOWN -> "Ative o GPS para calcular o trajeto a partir de você."
-        Navigator.RouteStatus.QUOTA_CHECK_FAILED -> "A cota do Google para navegação foi atingida."
         Navigator.RouteStatus.WAYPOINT_ERROR,
         Navigator.RouteStatus.DUPLICATE_WAYPOINTS_ERROR -> "O endereço desta parada não pôde ser usado."
         else -> "Tente novamente em instantes."

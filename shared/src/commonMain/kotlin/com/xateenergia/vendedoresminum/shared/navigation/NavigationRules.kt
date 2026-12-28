@@ -4,26 +4,17 @@ import com.xateenergia.vendedoresminum.shared.geo.Coordinate
 import com.xateenergia.vendedoresminum.shared.geo.GeoDistance
 import kotlin.math.roundToLong
 
-/** Como o vendedor e guiado ate a parada. */
+/** Como o vendedor e guiado ate a parada: sempre dentro do app, nunca pelo Google Maps. */
 enum class NavigationMode {
-    /** Dentro do app, pelo Navigation SDK (padrao, precisa da chave do Google). */
+    /** Dentro do app, pelo Navigation SDK (precisa da chave do Google). */
     IN_APP,
 
-    /** Abre o app Google Maps para cada parada (NAV_MODE=maps, nao precisa de chave). */
-    MAPS_APP,
-
-    /** Sem chave: o app segue funcionando com a ordem da rota e distancia em linha reta. */
+    /** Sem chave: o app segue com a ordem da rota e a distancia em linha reta, sem avisar o vendedor. */
     NO_KEY;
 
     companion object {
-        const val NO_KEY_MESSAGE = "Navegação indisponível: chave do Google não configurada"
-
-        /** [configuredMode] e o NAV_MODE ("app" por padrao); [apiKey] pode estar vazia. */
-        fun resolve(configuredMode: String, apiKey: String): NavigationMode = when {
-            configuredMode.trim().equals("maps", ignoreCase = true) -> MAPS_APP
-            apiKey.isBlank() -> NO_KEY
-            else -> IN_APP
-        }
+        /** [apiKey] pode estar vazia: o app abre e segue sem a navegacao guiada. */
+        fun resolve(apiKey: String): NavigationMode = if (apiKey.isBlank()) NO_KEY else IN_APP
     }
 }
 
