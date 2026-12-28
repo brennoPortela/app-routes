@@ -207,6 +207,5 @@ que tem custo fixo.
 **Antes de mudar `ODOO_POSTAR_NOTAS` para `true`:**
 
 - [ ] Testado numa base de staging do Odoo.
-- [ ] Busca de nota repetida também no primeiro envio. Hoje `VisitCommentService` só procura a nota
-      no Odoo a partir da segunda tentativa. Se a instância reiniciar, ela esquece as tentativas, e o
-      reenvio do app pode duplicar a nota.
+- [ ] Conferido na staging que o reenvio da mesma visita depois de reiniciar o serviço não cria
+      uma segunda nota (o backend procura a nota pelo código da visita antes de postar).

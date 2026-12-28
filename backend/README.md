@@ -127,7 +127,7 @@ HTTP 202 enquanto `PENDENTE`, 200 nos demais, 409 se o mesmo `visitId` chegar co
 - Rede, timeout, HTTP 429 e 5xx: novas tentativas com espera de 2, 4, 8, 16 e 32 s (máximo de 60 s).
 - Chave recusada, sem permissão, lead inexistente ou erro de dados: `ERRO`, sem nova tentativa sozinha.
 - Login: `authenticate` uma vez, uid guardado. Se o Odoo negar acesso, faz login de novo uma vez.
-- Sem duplicar: a nota leva o código da visita. Antes de repetir um envio, o backend procura no Odoo uma nota com esse código.
+- Sem duplicar: a nota leva o código da visita. Antes de postar, inclusive na primeira vez, o backend procura no Odoo uma nota com esse código e, se achar, usa a que já existe.
 - Logs nunca levam a chave, o token nem o texto do comentário (só o tamanho).
 
 ## Limitações desta fase
