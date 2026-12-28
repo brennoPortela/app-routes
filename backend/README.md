@@ -35,6 +35,20 @@ existe (o lead) e marca a visita como `SIMULADO`, sem escrever nada no Odoo.
 ./gradlew :backend:test         # testes (Odoo simulado, nada sai da máquina)
 ```
 
+## Deploy no Cloud Run
+
+O workflow [`deploy-backend.yml`](../.github/workflows/deploy-backend.yml) monta a imagem, confere se ela
+sobe e publica no Cloud Run. A criação do projeto, dos segredos e do serviço está em
+[`specs/05`](../specs/05-checklist-infraestrutura-gcp.md).
+
+Para montar a imagem no computador (precisa do Docker):
+
+```bash
+./gradlew :backend:installDist
+docker build -f backend/Dockerfile -t backend backend/build/install/backend
+docker run --rm -p 8080:8080 --env-file backend/.env backend
+```
+
 ## Ligar o app ao backend
 
 No app, em **Configurações → Envio das visitas**, preencha seu nome, o endereço
