@@ -26,8 +26,10 @@ import org.slf4j.LoggerFactory
  *   tentativas, fica ERRO temporario e o proximo reenvio do app tenta de novo.
  * - Chave recusada, sem permissao, cliente inexistente, erro de dados: ERRO
  *   definitivo, sem nova tentativa sozinha. Corrigida a causa, use [reprocess].
- * - Antes de repetir um envio, procura no Odoo uma nota com o codigo da visita:
- *   se a resposta anterior se perdeu, usa a nota que ja existe.
+ * - Antes de postar, sempre procura no Odoo uma nota com o codigo da visita e,
+ *   se achar, usa a que ja existe. Vale tambem no primeiro envio: se o backend
+ *   reiniciou (a lista fica na memoria), ele nao sabe que ja postou, e o
+ *   reenvio do app chega como se fosse novo.
  */
 class VisitCommentService(
     private val odoo: OdooClient,
@@ -192,10 +194,8 @@ class VisitCommentService(
             odoo.findLead(leadId)
                 ?: return Outcome.Failed(retryable = false, message = "Lead $leadId não encontrado no Odoo")
             if (!postNotes) return Outcome.Simulated
-            if (record.attempts > 0) {
-                odoo.findMessageContaining(LEAD_MODEL, leadId, record.visitId)
-                    ?.let { return Outcome.Sent(it) }
-            }
+            odoo.findMessageContaining(LEAD_MODEL, leadId, record.visitId)
+                ?.let { return Outcome.Sent(it) }
             Outcome.Sent(odoo.postNote(LEAD_MODEL, leadId, NoteFormatter.format(record.comment)))
         } catch (e: CancellationException) {
             throw e

@@ -35,6 +35,20 @@ existe (o lead) e marca a visita como `SIMULADO`, sem escrever nada no Odoo.
 ./gradlew :backend:test         # testes (Odoo simulado, nada sai da máquina)
 ```
 
+## Deploy no Cloud Run
+
+O workflow [`deploy-backend.yml`](../.github/workflows/deploy-backend.yml) monta a imagem, confere se ela
+sobe e publica no Cloud Run. A criação do projeto, dos segredos e do serviço está em
+[`specs/05`](../specs/05-checklist-infraestrutura-gcp.md).
+
+Para montar a imagem no computador (precisa do Docker):
+
+```bash
+./gradlew :backend:installDist
+docker build -f backend/Dockerfile -t backend backend/build/install/backend
+docker run --rm -p 8080:8080 --env-file backend/.env backend
+```
+
 ## Ligar o app ao backend
 
 No app, em **Configurações → Envio das visitas**, preencha seu nome, o endereço
@@ -113,7 +127,7 @@ HTTP 202 enquanto `PENDENTE`, 200 nos demais, 409 se o mesmo `visitId` chegar co
 - Rede, timeout, HTTP 429 e 5xx: novas tentativas com espera de 2, 4, 8, 16 e 32 s (máximo de 60 s).
 - Chave recusada, sem permissão, lead inexistente ou erro de dados: `ERRO`, sem nova tentativa sozinha.
 - Login: `authenticate` uma vez, uid guardado. Se o Odoo negar acesso, faz login de novo uma vez.
-- Sem duplicar: a nota leva o código da visita. Antes de repetir um envio, o backend procura no Odoo uma nota com esse código.
+- Sem duplicar: a nota leva o código da visita. Antes de postar, inclusive na primeira vez, o backend procura no Odoo uma nota com esse código e, se achar, usa a que já existe.
 - Logs nunca levam a chave, o token nem o texto do comentário (só o tamanho).
 
 ## Limitações desta fase

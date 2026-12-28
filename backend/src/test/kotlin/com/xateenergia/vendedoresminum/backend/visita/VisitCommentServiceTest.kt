@@ -176,6 +176,19 @@ class VisitCommentServiceTest {
     }
 
     @Test
+    fun backend_reiniciado_nao_duplica_a_nota() = runTest {
+        // Mesmo Odoo, lista nova: e o que acontece quando a instancia reinicia.
+        val first = service().submit(comment())
+        assertEquals(SendStatus.ENVIADO, first.record.status)
+
+        val afterRestart = service().submit(comment())
+
+        assertEquals(SendStatus.ENVIADO, afterRestart.record.status)
+        assertEquals(first.record.odooMessageId, afterRestart.record.odooMessageId)
+        assertEquals(1, odoo.notes.size)
+    }
+
+    @Test
     fun cliente_sem_vinculo_fica_pendente_e_envia_quando_o_id_chega() = runTest {
         val service = service()
 

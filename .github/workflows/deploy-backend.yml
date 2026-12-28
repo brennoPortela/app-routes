@@ -1,0 +1,186 @@
+name: Backend (imagem e deploy no Cloud Run)
+
+# Dois jobs:
+#  - imagem: em PR e na main, monta a imagem e confere se ela sobe (variaveis
+#    falsas, nada sai para o Odoo). Nao usa credencial nenhuma.
+#  - deploy: publica a imagem no Cloud Run.
+#      * manual (Run workflow), escolhendo teste ou producao, so a partir da main;
+#      * automatico em "teste" a cada mudanca do backend na main, se a variavel
+#        do repositorio DEPLOY_BACKEND_AUTOMATICO for "true".
+#
+# O servico precisa existir antes: a criacao, com as variaveis e os segredos do
+# Odoo, e feita uma vez pelo specs/05. Aqui so a imagem muda; o resto da
+# configuracao do servico fica como esta.
+#
+# Configurar em Settings > Environments, nos ambientes "teste" e "producao".
+# Sao "secrets" so para o GitHub esconder os valores: o log do Actions e publico.
+#   GCP_PROJECT_ID          ID do projeto
+#   GCP_WIF_PROVIDER        projects/NUMERO/locations/global/workloadIdentityPools/POOL/providers/PROVEDOR
+#   GCP_DEPLOY_SA           e-mail da conta de servico de deploy
+# Variaveis opcionais (tem padrao): GCP_REGION, GAR_REPOSITORIO, CLOUD_RUN_SERVICO
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "backend/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/deploy-backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: "Onde publicar"
+        type: choice
+        options: [ "teste", "producao" ]
+        default: "teste"
+
+permissions:
+  contents: read
+
+jobs:
+  imagem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clonar o repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar o Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Configurar cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Testes e distribuição do backend
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :backend:test :backend:installDist
+
+      - name: Montar a imagem
+        run: docker build -f backend/Dockerfile -t backend:ci backend/build/install/backend
+
+      - name: Conferir se a imagem sobe
+        run: |
+          token="token-falso-somente-para-o-ci"
+          docker run -d --name backend -p 8080:8080 \
+            -e ODOO_URL=https://odoo.invalid -e ODOO_DB=ci -e ODOO_USER=ci -e ODOO_API_KEY=falsa \
+            -e APP_TOKEN_TESTE="$token" -e ODOO_POSTAR_NOTAS=false -e PORT=8080 backend:ci
+          trap 'docker logs backend' EXIT
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8080/saude
+          echo
+          sem=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/visitas/comentarios)
+          com=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://localhost:8080/visitas/comentarios)
+          echo "sem token: $sem, com token: $com"
+          test "$sem" = 401
+          test "$com" = 200
+
+      - name: Guardar a imagem para o deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: docker save backend:ci | gzip > backend-imagem.tar.gz
+
+      - name: Enviar a imagem para o deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-imagem
+          path: backend-imagem.tar.gz
+          retention-days: 1
+
+  deploy:
+    needs: imagem
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && vars.DEPLOY_BACKEND_AUTOMATICO == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.ambiente || 'teste' }}
+    # Um deploy por vez em cada ambiente; o que ja comecou vai ate o fim.
+    concurrency:
+      group: deploy-backend-${{ inputs.ambiente || 'teste' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # login no Google sem chave JSON (Workload Identity Federation)
+    env:
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER }}
+      DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA }}
+      REGION: ${{ vars.GCP_REGION || 'southamerica-east1' }}
+      REPOSITORIO: ${{ vars.GAR_REPOSITORIO || 'app-rotas' }}
+      SERVICO: ${{ vars.CLOUD_RUN_SERVICO || 'app-rotas-backend' }}
+    steps:
+      - name: Conferir a configuração do ambiente
+        run: |
+          faltando=""
+          [ -n "$PROJECT_ID" ]   || faltando="$faltando GCP_PROJECT_ID"
+          [ -n "$WIF_PROVIDER" ] || faltando="$faltando GCP_WIF_PROVIDER"
+          [ -n "$DEPLOY_SA" ]    || faltando="$faltando GCP_DEPLOY_SA"
+          if [ -n "$faltando" ]; then
+            echo "::error title=Deploy não configurado::Faltam no ambiente do GitHub:$faltando (ver specs/05)."
+            exit 1
+          fi
+
+      - name: Baixar a imagem conferida
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-imagem
+
+      # Fixadas pelo commit (nao pela tag): estas acoes recebem a credencial.
+      - name: Entrar no Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
+
+      - name: Instalar o gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Conferir se o serviço existe
+        run: |
+          if ! url=$(gcloud run services describe "$SERVICO" --region "$REGION" --format='value(status.url)'); then
+            echo "::error title=Serviço indisponível::Não consegui ler o serviço $SERVICO em $REGION. Ele já foi criado (specs/05)? A conta de deploy tem permissão?"
+            exit 1
+          fi
+          echo "::add-mask::$url"
+          echo "URL=$url" >> "$GITHUB_ENV"
+
+      - name: Publicar a imagem
+        run: |
+          host="$REGION-docker.pkg.dev"
+          imagem="$host/$PROJECT_ID/$REPOSITORIO/backend:$GITHUB_SHA"
+          gcloud auth configure-docker "$host" --quiet
+          gunzip -c backend-imagem.tar.gz | docker load
+          docker tag backend:ci "$imagem"
+          docker push "$imagem"
+          echo "IMAGEM=$imagem" >> "$GITHUB_ENV"
+
+      - name: Atualizar o Cloud Run
+        # Estas duas opcoes sao exigencia do codigo atual, por isso vao em todo deploy:
+        #  --no-cpu-throttling: o envio ao Odoo continua depois da resposta ao app;
+        #  --max-instances=1: a lista de envios fica na memoria (InMemoryVisitCommentStore).
+        run: |
+          gcloud run deploy "$SERVICO" --image "$IMAGEM" --region "$REGION" \
+            --no-cpu-throttling --max-instances=1 --quiet
+
+      - name: Conferir o serviço no ar
+        run: |
+          if ! curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$URL/saude"; then
+            echo "::error title=Serviço sem resposta::O deploy terminou, mas /saude não respondeu 200. HTTP 403 indica que o acesso público está bloqueado (specs/05, etapa 6)."
+            exit 1
+          fi
