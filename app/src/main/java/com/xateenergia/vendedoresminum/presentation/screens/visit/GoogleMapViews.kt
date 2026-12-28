@@ -56,7 +56,6 @@ import com.xateenergia.vendedoresminum.R
 import com.xateenergia.vendedoresminum.domain.model.Coordinate
 import com.xateenergia.vendedoresminum.domain.model.Customer
 import com.xateenergia.vendedoresminum.presentation.theme.MinumColors
-import com.xateenergia.vendedoresminum.presentation.utils.ExternalIntents
 import com.xateenergia.vendedoresminum.shared.navigation.DestinationGuard
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -505,9 +504,7 @@ internal fun GoogleNavigationExperience(
             onCheckIn = (openCustomer ?: navigationTarget?.customer?.takeIf { presentation.hasArrived })
                 ?.let { customer -> { currentOnStopMarkerClick(customer) } },
             checkInLabel = if (openCustomer != null) CONTINUE_ATTENDANCE_LABEL else CHECK_IN_LABEL,
-            skipsCurrentStop = !state.currentTargetHasOutcome(),
-            // Plano B discreto, tambem quando a navegacao do app falha.
-            onOpenInMaps = targetCoordinate?.let { point -> { ExternalIntents.navigate(context, point); Unit } }
+            skipsCurrentStop = !state.currentTargetHasOutcome()
         )
     }
 }

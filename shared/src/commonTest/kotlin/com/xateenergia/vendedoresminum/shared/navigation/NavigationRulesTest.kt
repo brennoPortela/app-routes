@@ -8,11 +8,11 @@ import kotlin.test.assertTrue
 
 class NavigationRulesTest {
     @Test
-    fun sem_chave_o_padrao_vira_modo_sem_chave_e_maps_funciona_sem_chave() {
-        assertEquals(NavigationMode.IN_APP, NavigationMode.resolve("app", "chave-local"))
-        assertEquals(NavigationMode.NO_KEY, NavigationMode.resolve("app", "  "))
-        assertEquals(NavigationMode.NO_KEY, NavigationMode.resolve("", ""))
-        assertEquals(NavigationMode.MAPS_APP, NavigationMode.resolve(" Maps ", ""))
+    fun com_chave_guia_no_app_e_sem_chave_segue_sem_navegacao() {
+        assertEquals(NavigationMode.IN_APP, NavigationMode.resolve("chave-local"))
+        assertEquals(NavigationMode.NO_KEY, NavigationMode.resolve("  "))
+        assertEquals(NavigationMode.NO_KEY, NavigationMode.resolve(""))
+        assertEquals(listOf(NavigationMode.IN_APP, NavigationMode.NO_KEY), NavigationMode.entries.toList())
     }
 
     @Test

@@ -45,10 +45,6 @@ android {
         manifestPlaceholders["googleMapsApiKey"] = googleMapsApiKey
         // NAV_SIMULATE=true faz o carro andar sozinho pela rota (teste no emulador).
         resValue("string", "navigation_simulate", localConfig("NAV_SIMULATE", "false"))
-        // Onde o vendedor e guiado: app (padrao, dentro do app pelo Navigation SDK,
-        // cobrado por destino) ou maps (abre o app Google Maps). Sem chave, o app
-        // avisa e segue com a ordem da rota e a distancia em linha reta.
-        resValue("string", "navigation_mode", localConfig("NAV_MODE", "app"))
     }
 
     buildTypes {
